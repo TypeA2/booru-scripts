@@ -335,6 +335,8 @@ export class BetterTagBox extends HTMLElement {
     }
 
     private _apply_tag(tag: string, add_to_history: boolean = false) {
+        tag = tag.toLowerCase();
+        
         logger.info(`Applying: "${tag}"`);
 
         if (!tag) {

@@ -3,7 +3,7 @@
 // @namespace   https://github.com/TypeA2/booru-scripts
 // @match       *://*.donmai.us/*
 // @match       *://cos.lycore.co/*
-// @version     4.2.1
+// @version     4.2.2
 // @author      TypeA2
 // @description Various utilities to make life easier
 // @require     https://cdn.jsdelivr.net/npm/@violentmonkey/dom@2
@@ -1212,6 +1212,7 @@ class BetterTagBox extends HTMLElement {
   }
   _apply_tag(tag, add_to_history = false) {
     var _this$parentElement;
+    tag = tag.toLowerCase();
     logger$4.info(`Applying: "${tag}"`);
     if (!tag) {
       return;
