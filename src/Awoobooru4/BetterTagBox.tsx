@@ -397,8 +397,16 @@ export class BetterTagBox extends HTMLElement {
             case "Backspace":
                 if ((e.target as HTMLInputElement).selectionStart === 0) {
                     e.preventDefault();
-                    if (!this._try_undo(e.key === "Backspace")) {
+
+                    const input = $(this._tag_box.input);
+                    const instance = input.autocomplete("instance");
+                    const menu = (instance.menu as unknown as JQuery<HTMLElement> & { element: JQuery<HTMLElement>; }).element;
+                    
+                    // Don't undo if autocomplete menu is visible and there's text, this feels awkward
+                    if ((menu.is(":visible") && e.target.value.length > 0) || !this._try_undo(e.key === "Backspace")) {
                         e.target.value = "";
+
+                        input.autocomplete("close");
                     }
                 }
                 break;
