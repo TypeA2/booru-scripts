@@ -162,6 +162,13 @@ export class BetterTagBox extends HTMLElement {
         Danbooru.RelatedTag.update_selected = _ => this._update_selected_tags();
         Danbooru.RelatedTag.toggle_tag = e => this._toggle_tag(e);
 
+        // We can register a post's current tags
+        $("#tag-list li[data-tag-name]").each((_, el) => {
+            const tag = el.dataset.tagName!;
+            const type = el.className.match(/tag-type-(\d)/)![1] as keyof typeof CATEGORY_TO_NAME;
+            Tag.register(tag, type, el.dataset.isDeprecated === "true");
+        });
+
         // Update checked tags once they're loaded
         new MutationObserver((_, observer) => {
             if ($("#related-tags-container li a[data-tag-name]").length > 0) {
@@ -234,7 +241,7 @@ export class BetterTagBox extends HTMLElement {
         //
         switch (PageManager.current_page()) {
             case Page.UploadSingle: {
-                $("#awoo-tag-box").focus();
+                this._tag_box.input.focus();
 
                 /* Non-web sources don't have source data */
                 if ($(".source-data").length > 0) {
@@ -250,7 +257,7 @@ export class BetterTagBox extends HTMLElement {
             case Page.ViewPost: {
                 new MutationObserver(_ => {
                     if ($("#edit").is(":visible")) {
-                        $("#awoo-tag-box").focus();
+                        this._tag_box.input.focus();
                     }
                 }).observe($("#edit")[0], { attributes: true, attributeFilter: [ "style" ] });
                 break;
@@ -261,6 +268,8 @@ export class BetterTagBox extends HTMLElement {
     private _on_autocomplete_tab(e: JQuery.KeyDownEvent) {
         // TODO: only allow removal of deprecated tags, not addition
         e.preventDefault();
+
+        logger.info("tab");
 
         const input = $(this._tag_box.input);
         const instance = input.autocomplete("instance");
@@ -276,24 +285,24 @@ export class BetterTagBox extends HTMLElement {
         }
 
         /* Autocomplete is open but nothing in focus -> select first one */
-        if (menu.has(".ui-state-active").length === 0) {
-            const first = menu.find(".ui-menu-item").first();
-            const value = first.data("autocomplete-value") as string;
+        const el = (menu.has(".ui-state-active").length === 0)
+            ? menu.find(".ui-menu-item").first()
+            : menu.find(".ui-state-active").parent();
 
-            const sanitize = (s: string) => s
-                .toLowerCase()
-                .trim()
-                .replaceAll(" ", "_");
+        const value = el.data("autocomplete-value") as string;
 
-            const original_query = sanitize(first.data("original-query") as string);
-            //const current_query = sanitize($("#awoo-tag-box").val() as string);
-            
-            const is_negated = original_query[0] === "-";
-            
-            input.autocomplete("close");
-            this._apply_tag((is_negated ? "-" : "") + value, true);
-            this._tag_box.text = "";
-        }
+        const sanitize = (s: string) => s
+            .toLowerCase()
+            .trim()
+            .replaceAll(" ", "_");
+
+        const original_query = sanitize(el.data("original-query") as string);
+        
+        const is_negated = original_query[0] === "-";
+        
+        input.autocomplete("close");
+        this._apply_tag((is_negated ? "-" : "") + value, true);
+        this._tag_box.text = "";
     }
 
     private async _autocomplete_source(query: string): Promise<JQuery<HTMLLIElement>[]> {
@@ -456,6 +465,7 @@ export class BetterTagBox extends HTMLElement {
 
     private _can_submit(): boolean {
         this._error_list.clear();
+        $(".awoo-tag-error").removeClass("awoo-tag-error");
 
         /// Some basics
         if ($(".upload-pixel-perfect-duplicate-warning").length > 0) {
@@ -543,6 +553,10 @@ export class BetterTagBox extends HTMLElement {
                 const flat_matches = matches.flat();
                 
                 this._error_list.add(`Conflicting: ${flat_matches.sort().join(", ")}`);
+
+                flat_matches.forEach(tag => {
+                    $(`#awoo-tag-list > ul > li[data-key='${tag}']`).addClass("awoo-tag-error");
+                });
             }
         }
     
@@ -636,7 +650,7 @@ export class BetterTagBox extends HTMLElement {
             "untranslatable_commentary"
         ];
 
-        logger.info("Hashtag-only:", hashtag_only, source_title, source_description);
+        logger.info("Hashtag-only:", hashtag_only, `"${source_title}"`, `"${source_description}"`);
 
         if (hashtag_only) {
             commentary_tags.forEach(tag => this._apply_tag(tag));

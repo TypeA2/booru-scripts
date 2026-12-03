@@ -3,7 +3,7 @@
 // @namespace   https://github.com/TypeA2/booru-scripts
 // @match       *://*.donmai.us/*
 // @match       *://cos.lycore.co/*
-// @version     4.2.0
+// @version     4.2.1
 // @author      TypeA2
 // @description Various utilities to make life easier
 // @require     https://cdn.jsdelivr.net/npm/@violentmonkey/dom@2
@@ -17,7 +17,7 @@
 // @grant       GM_setValue
 // ==/UserScript==
 
-(function(){'use strict';var css_248z$2 = "#awoo-tag-box{width:100%}[data-autocomplete-is-deprecated=true]>div>a{color:var(--low-post-count-color)!important;text-decoration:line-through}#awoo-tag-list{max-width:100%}#awoo-tag-list>ul{margin-top:0}#awoo-tag-list svg.icon{fill:var(--link-color)}#awoo-tag-box>:has(>div.card>ul):not(:has(ul>li)){display:none}.awoo-tag{margin:1px}.awoo-tag a{fill:var(--link-color)}.awoo-tag-error{padding:.2em}.awoo-tag-error:not(:last-child){border-bottom:1px solid var(--form-input-border-color)}#awoo-error-list,.awoo-tag-deprecated,.awoo-tag-error,.awoo-tag-unknown{background-color:var(--notice-error-background)}#awoo-copy-controls{display:block}#awoo-override-check-container{margin-bottom:0!important;margin-left:.5em}";class Logger {
+(function(){'use strict';var css_248z$2 = "#awoo-tag-box{width:100%}[data-autocomplete-is-deprecated=true]>div>a{color:var(--low-post-count-color)!important;text-decoration:line-through}#awoo-tag-list{max-width:100%}#awoo-tag-list>ul{margin-top:0}#awoo-tag-list svg.icon{fill:var(--link-color)}#awoo-tag-box>:has(>div.card>ul):not(:has(ul>li)){display:none}.awoo-tag{margin:1px}.awoo-tag a{fill:var(--link-color)}#awoo-error-list .awoo-tag-error{padding:.2em}#awoo-error-list .awoo-tag-error:not(:last-child){border-bottom:1px solid var(--form-input-border-color)}#awoo-error-list,#awoo-tag-list>ul>li.awoo-tag-error,#awoo-tag-list>ul>li[data-is-deprecated=true],#awoo-tag-list>ul[data-tag-type=unknown] li[data-status=checked]{background-color:var(--notice-error-background)!important}#awoo-copy-controls{display:block}#awoo-override-check-container{margin-bottom:0!important;margin-left:.5em}";class Logger {
   log(func, ...args) {
     func.apply(null, [`[${this.instance_name}]`, ...args]);
   }
@@ -1058,6 +1058,13 @@ class BetterTagBox extends HTMLElement {
     Danbooru.RelatedTag.update_selected = _ => this._update_selected_tags();
     Danbooru.RelatedTag.toggle_tag = e => this._toggle_tag(e);
 
+    // We can register a post's current tags
+    $("#tag-list li[data-tag-name]").each((_, el) => {
+      const tag = el.dataset.tagName;
+      const type = el.className.match(/tag-type-(\d)/)[1];
+      Tag.register(tag, type, el.dataset.isDeprecated === "true");
+    });
+
     // Update checked tags once they're loaded
     new MutationObserver((_, observer) => {
       if ($("#related-tags-container li a[data-tag-name]").length > 0) {
@@ -1127,7 +1134,7 @@ class BetterTagBox extends HTMLElement {
     switch (PageManager.current_page()) {
       case Page.UploadSingle:
         {
-          $("#awoo-tag-box").focus();
+          this._tag_box.input.focus();
 
           /* Non-web sources don't have source data */
           if ($(".source-data").length > 0) {
@@ -1144,7 +1151,7 @@ class BetterTagBox extends HTMLElement {
         {
           new MutationObserver(_ => {
             if ($("#edit").is(":visible")) {
-              $("#awoo-tag-box").focus();
+              this._tag_box.input.focus();
             }
           }).observe($("#edit")[0], {
             attributes: true,
@@ -1157,6 +1164,7 @@ class BetterTagBox extends HTMLElement {
   _on_autocomplete_tab(e) {
     // TODO: only allow removal of deprecated tags, not addition
     e.preventDefault();
+    logger$4.info("tab");
     const input = $(this._tag_box.input);
     const instance = input.autocomplete("instance");
     const menu = instance.menu.element;
@@ -1171,18 +1179,14 @@ class BetterTagBox extends HTMLElement {
     }
 
     /* Autocomplete is open but nothing in focus -> select first one */
-    if (menu.has(".ui-state-active").length === 0) {
-      const first = menu.find(".ui-menu-item").first();
-      const value = first.data("autocomplete-value");
-      const sanitize = s => s.toLowerCase().trim().replaceAll(" ", "_");
-      const original_query = sanitize(first.data("original-query"));
-      //const current_query = sanitize($("#awoo-tag-box").val() as string);
-
-      const is_negated = original_query[0] === "-";
-      input.autocomplete("close");
-      this._apply_tag((is_negated ? "-" : "") + value, true);
-      this._tag_box.text = "";
-    }
+    const el = menu.has(".ui-state-active").length === 0 ? menu.find(".ui-menu-item").first() : menu.find(".ui-state-active").parent();
+    const value = el.data("autocomplete-value");
+    const sanitize = s => s.toLowerCase().trim().replaceAll(" ", "_");
+    const original_query = sanitize(el.data("original-query"));
+    const is_negated = original_query[0] === "-";
+    input.autocomplete("close");
+    this._apply_tag((is_negated ? "-" : "") + value, true);
+    this._tag_box.text = "";
   }
   async _autocomplete_source(query) {
     // TODO maybe we can cache this, it's for a single page anyway
@@ -1310,6 +1314,7 @@ class BetterTagBox extends HTMLElement {
   }
   _can_submit() {
     this._error_list.clear();
+    $(".awoo-tag-error").removeClass("awoo-tag-error");
 
     /// Some basics
     if ($(".upload-pixel-perfect-duplicate-warning").length > 0) {
@@ -1383,6 +1388,9 @@ class BetterTagBox extends HTMLElement {
       if (matches.length > 1) {
         const flat_matches = matches.flat();
         this._error_list.add(`Conflicting: ${flat_matches.sort().join(", ")}`);
+        flat_matches.forEach(tag => {
+          $(`#awoo-tag-list > ul > li[data-key='${tag}']`).addClass("awoo-tag-error");
+        });
       }
     }
 
@@ -1452,7 +1460,7 @@ class BetterTagBox extends HTMLElement {
       }
     }
     const commentary_tags = ["commentary", "untranslatable_commentary"];
-    logger$4.info("Hashtag-only:", hashtag_only, source_title, source_description);
+    logger$4.info("Hashtag-only:", hashtag_only, `"${source_title}"`, `"${source_description}"`);
     if (hashtag_only) {
       commentary_tags.forEach(tag => this._apply_tag(tag));
     } else {
