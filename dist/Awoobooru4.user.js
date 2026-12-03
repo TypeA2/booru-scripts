@@ -3,7 +3,7 @@
 // @namespace   https://github.com/TypeA2/booru-scripts
 // @match       *://*.donmai.us/*
 // @match       *://cos.lycore.co/*
-// @version     4.2.2
+// @version     4.2.3
 // @author      TypeA2
 // @description Various utilities to make life easier
 // @require     https://cdn.jsdelivr.net/npm/@violentmonkey/dom@2
@@ -1138,12 +1138,10 @@ class BetterTagBox extends HTMLElement {
 
           /* Non-web sources don't have source data */
           if ($(".source-data").length > 0) {
-            new MutationObserver(_ => {
-              this._commentary_changed();
-            }).observe($(".source-data")[0].parentElement, {
+            new MutationObserver(_ => this._commentary_changed()).observe($(".post_artist_commentary_original_description .dtext-mirror")[0], {
               childList: true
             });
-            $("#post_artist_commentary_original_title,#post_artist_commentary_original_description").on("change", _ => this._commentary_changed());
+            $("#post_artist_commentary_original_title").on("change", _ => this._commentary_changed());
           }
           break;
         }
@@ -1164,7 +1162,6 @@ class BetterTagBox extends HTMLElement {
   _on_autocomplete_tab(e) {
     // TODO: only allow removal of deprecated tags, not addition
     e.preventDefault();
-    logger$4.info("tab");
     const input = $(this._tag_box.input);
     const instance = input.autocomplete("instance");
     const menu = instance.menu.element;
@@ -1260,7 +1257,9 @@ class BetterTagBox extends HTMLElement {
       case "Backspace":
         if (e.target.selectionStart === 0) {
           e.preventDefault();
-          this._try_undo(e.key === "Backspace");
+          if (!this._try_undo(e.key === "Backspace")) {
+            e.target.value = "";
+          }
         }
         break;
     }
@@ -1467,6 +1466,7 @@ class BetterTagBox extends HTMLElement {
     } else {
       commentary_tags.forEach(tag => this._tag_list.remove_tag(Tag.parse_tag(tag)));
     }
+    this.tag_list_updated();
   }
   _add_to_history(tag) {
     this._history.push(tag);
@@ -1474,7 +1474,7 @@ class BetterTagBox extends HTMLElement {
   _try_undo(select) {
     const prev = this._history.pop();
     if (!prev) {
-      return;
+      return null;
     }
 
     // Remove & edit
@@ -1485,6 +1485,7 @@ class BetterTagBox extends HTMLElement {
     if (select) {
       this._tag_box.input.select();
     }
+    return prev;
   }
 }
 BetterTagBox.formAssociated = true;

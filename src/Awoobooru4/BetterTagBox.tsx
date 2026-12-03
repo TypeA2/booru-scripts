@@ -245,11 +245,13 @@ export class BetterTagBox extends HTMLElement {
 
                 /* Non-web sources don't have source data */
                 if ($(".source-data").length > 0) {
-                    new MutationObserver(_ => {
-                        this._commentary_changed();
-                    }).observe($(".source-data")[0].parentElement!, { childList: true });
+                    new MutationObserver(_ => this._commentary_changed() )
+                        .observe(
+                            $(".post_artist_commentary_original_description .dtext-mirror")[0],
+                            { childList: true }
+                        );
             
-                    $("#post_artist_commentary_original_title,#post_artist_commentary_original_description").on("change", _ => this._commentary_changed() );
+                    $("#post_artist_commentary_original_title").on("change", _ => this._commentary_changed() );
                 }
                 break;
             }
@@ -268,8 +270,6 @@ export class BetterTagBox extends HTMLElement {
     private _on_autocomplete_tab(e: JQuery.KeyDownEvent) {
         // TODO: only allow removal of deprecated tags, not addition
         e.preventDefault();
-
-        logger.info("tab");
 
         const input = $(this._tag_box.input);
         const instance = input.autocomplete("instance");
@@ -336,7 +336,7 @@ export class BetterTagBox extends HTMLElement {
 
     private _apply_tag(tag: string, add_to_history: boolean = false) {
         tag = tag.toLowerCase();
-        
+
         logger.info(`Applying: "${tag}"`);
 
         if (!tag) {
@@ -397,7 +397,9 @@ export class BetterTagBox extends HTMLElement {
             case "Backspace":
                 if ((e.target as HTMLInputElement).selectionStart === 0) {
                     e.preventDefault();
-                    this._try_undo(e.key === "Backspace");
+                    if (!this._try_undo(e.key === "Backspace")) {
+                        e.target.value = "";
+                    }
                 }
                 break;
         }
@@ -659,16 +661,18 @@ export class BetterTagBox extends HTMLElement {
         } else {
             commentary_tags.forEach(tag => this._tag_list.remove_tag(Tag.parse_tag(tag)!));
         }
+
+        this.tag_list_updated();
     }
 
     private _add_to_history(tag: Tag) {
         this._history.push(tag);
     }
 
-    private _try_undo(select: boolean) {
+    private _try_undo(select: boolean): Tag | null {
         const prev = this._history.pop();
         if (!prev) {
-            return;
+            return null;
         }
 
         // Remove & edit
@@ -680,6 +684,8 @@ export class BetterTagBox extends HTMLElement {
         if (select) {
             this._tag_box.input.select();
         }
+
+        return prev;
     }
 }
 
