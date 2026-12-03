@@ -1,9 +1,10 @@
 import Feature from "./Feature";
-import Logger from "./Logger";
+import Logger from "../utils/Logger";
 import Options from "./Options";
 import { Page, PageManager } from "./PageManager";
 
 import css from "./UITweaks.scss";
+import { mount } from "../utils/awoo-jsx";
 
 const logger = new Logger("UITweaks");
 
@@ -22,7 +23,7 @@ export default class UITweaks extends Feature {
     }
 
     private _feedback_direct_link(): void {
-        const make_link = (id: number) => <a href={`/user_feedbacks/${id}`}>View</a> as HTMLElement;
+        const make_link = (id: number) => mount(<a href={`/user_feedbacks/${id}`}>View</a>);
 
         const table = $("#user-feedbacks-table");
 
@@ -44,7 +45,7 @@ export default class UITweaks extends Feature {
     }
 
     private _profile_stats(): void {
-        const rows = $(".user-statistics tr").map<JQuery<HTMLTableRowElement>>((_, e: HTMLTableRowElement) => $(e));
+        const rows = $(".user-statistics tr").map((_, e) => $(e) as JQuery<HTMLTableRowElement>);
 
         const get_row = (header: string) => {
             for (const row of rows) {
@@ -67,9 +68,7 @@ export default class UITweaks extends Feature {
 
     private async _view_count(): Promise<void> {
         const views = await $.get(`https://isshiki.donmai.us/post_views/${$(document.body).data("post-id")}`);
-        $("#post-info-favorites").after(<li id="post-info-views">
-            {`Views: ${views}`}
-        </li>);
+        $("#post-info-favorites").after(mount(<li id="post-info-views">{`Views: ${views}`}</li>));
     }
 
     private async _recent_tags(): Promise<void> {
@@ -90,7 +89,7 @@ export default class UITweaks extends Feature {
         const [version] = versions;
 
         for (const tag of $("#tag-list li")) {
-            if (version.added_tags.includes(tag.dataset.tagName)) {
+            if (version.added_tags.includes(tag.dataset.tagName!)) {
                 tag.classList.add("awoo-recently-added");
             }
         }
@@ -108,11 +107,11 @@ export default class UITweaks extends Feature {
         const container = $("#view-artist-link").parent();
 
         if (container.has("#view-wiki-link").length === 0) {
-            const artist_name = new URLSearchParams($("#a-show > div.flex.items-center.gap-2 > a").attr("href").split("?")[1]).get("tags");
-            container.prepend(<>
+            const artist_name = new URLSearchParams($("#a-show > div.flex.items-center.gap-2 > a").attr("href")!.split("?")[1]).get("tags");
+            container.prepend(mount(<>
                 <a id="view-wiki-link" href={`/wiki_pages/new?wiki_page[title]=${artist_name}`} target="_blank">Create wiki</a>
                 <span> | </span>
-            </>);
+            </>));
         }
     }
 

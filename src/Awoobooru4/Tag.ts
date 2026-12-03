@@ -1,4 +1,4 @@
-import Logger from "./Logger";
+import Logger from "../utils/Logger";
 
 /* https://github.com/danbooru/danbooru/blob/a9593dda98db89576278defc06eb20650faa784d/app/logical/tag_category.rb#L16 */
 export const PREFIX_TO_CATEGORY = {
@@ -47,7 +47,8 @@ export const CATEGORY_TO_NAME = {
     "1": "artist",
     "3": "copyright",
     "4": "character",
-    "5": "meta"
+    "5": "meta",
+    "-1": "unknown",
 } as const;
 
 export const CATEGORY_TO_ID = {
@@ -56,7 +57,12 @@ export const CATEGORY_TO_ID = {
     copyright: 3,
     character: 4,
     meta: 5,
+    unknown: -1,
 } as const;
+
+export const DISPLAY_ORDER = [
+    "artist", "copyright", "character", "general", "meta", "meta-meta", "unknown"
+] as const;
 
 export const GIRL_COUNTERS = [ "1girl", "2girls", "3girls", "4girls", "5girls", "6+girls" ] as const;
 export const BOY_COUNTERS = [ "1boy", "2boys", "3boys", "4boys", "5boys", "6+boys" ] as const;
@@ -90,6 +96,34 @@ const PARENT_CHILD_TEXT_ARGS = [
 ];
 
 export abstract class Tag {
+    private static _registry = new Map<string, NormalTag>();
+
+    public static register(tag: string, type: keyof typeof CATEGORY_TO_NAME, deprecated: boolean) {
+        if (!this._registry.has(tag)) {
+            this._registry.set(tag, new NormalTag(
+                tag,
+                CATEGORY_TO_NAME[type],
+                deprecated,
+                false,
+                false
+            ));
+        }
+    }
+
+    public static registered(tag: string): boolean {
+        return this._registry.has(tag);
+    }
+
+    public static safe_recall(tag: string): { category: keyof typeof CATEGORY_TO_ID, deprecated: boolean } {
+        if (!this._registry.has(tag)) {
+            return { category: "unknown", deprecated: false };
+        }
+
+        const res = this._registry.get(tag)!;
+
+        return { category: res.category, deprecated: res.is_deprecated };
+    }
+
     /* Is this tag being added or removed */
     private _is_add: boolean;
 
@@ -105,14 +139,26 @@ export abstract class Tag {
         return this.display_name();
     }
 
+    // Metatags like parent, rating, locked may only appear once
+    // Otherwise this is equivalent to the tag name
     public abstract unique_name(): string;
+
+    // Normal tags get removed outright, but some metatags are displayed
+    // as "removed" in the tag list
+    // TODO: Really true?
     public abstract display_name(): string;
+
+    // How this tag appears in the complete tag string
+    // So with `-` if negated, and with a category prefix if new
     public abstract tag_string(): string;
+
+    // How this tag would be searched for in a normal tag search
     public abstract search_string(): string;
 
+    // Which classes to add to the tag's displaying element
     public abstract class_string(): string;
 
-    public static parse_tag(tag: string | Tag): Tag {
+    public static parse_tag(tag: string | Tag): Tag | null {
         if (tag instanceof Tag) {
             return tag;
         }
@@ -126,7 +172,17 @@ export abstract class Tag {
     
             if (prefix in PREFIX_TO_CATEGORY) {
                 /* Tag with explicit category */
-                return new NormalTag(name, PREFIX_TO_CATEGORY[prefix], false, true, is_add);
+                // Return as normal if the explicit category is the same as the existing category
+                const prefix_category = PREFIX_TO_CATEGORY[prefix as keyof typeof PREFIX_TO_CATEGORY];
+
+                const { category, deprecated } = Tag.safe_recall(name);
+
+                if (category === prefix_category) {
+                    return new NormalTag(name, category, deprecated, false, is_add);
+                } else {
+                    // TODO: can technically be deprecated, but then the tagger is an idiot
+                    return new NormalTag(name, prefix_category, false, true, is_add);
+                }
 
             } else if (MetaTagCategories.includes(prefix as MetaTagCategory)) {
                 /**
@@ -161,17 +217,21 @@ export abstract class Tag {
             return null;
         }
 
+        
+
         /* If the tag is already present somewhere on the page we can now it's type */
-        const el = $(`[data-tag-name="${raw_tag}"]`);
-        if (el.length > 0) {
-            for (const cls of el[0].classList) {
-                if (cls.startsWith("tag-type-")) {
-                    return new NormalTag(raw_tag, CATEGORY_TO_NAME[cls[9]], false, false, is_add);
-                }
-            }
-        }
+        //const el = $(`[data-tag-name="${raw_tag}"]`);
+        //if (el.length > 0) {
+        //    for (const cls of el[0].classList) {
+        //        if (cls.startsWith("tag-type-")) {
+        //            return new NormalTag(raw_tag, CATEGORY_TO_NAME[cls[9] as keyof typeof CATEGORY_TO_NAME], false, false, is_add);
+        //        }
+        //    }
+        //}
+
+        const { category, deprecated } = Tag.safe_recall(raw_tag);
     
-        return new NormalTag(raw_tag, "unknown", false, false, is_add);
+        return new NormalTag(raw_tag, category, deprecated, false, is_add);
     }
 };
 
@@ -289,6 +349,3 @@ export class MetaTag extends Tag {
         return "awoo-tag-meta-tag";
     }
 }
-
-unsafeWindow["NormalTag"] = NormalTag;
-unsafeWindow["MetaTag"] = MetaTag;

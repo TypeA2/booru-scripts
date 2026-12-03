@@ -1,5 +1,5 @@
 import Feature from "./Feature";
-import Logger from "./Logger";
+import Logger from "../utils/Logger";
 
 interface Option {
     key: string;

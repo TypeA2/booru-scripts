@@ -1,40 +1,18 @@
 import Feature from "./Feature";
 import Options from "./Options";
-import Logger from "./Logger";
-import { TagList } from "./TagList";
-import { MetaTag, NormalTag, NormalTagCategories, sanitize_tag_string, Tag } from "./Tag";
+import Logger from "../utils/Logger";
+import { CATEGORY_TO_NAME, MetaTag, MetaTagCategories, MetaTagCategory, NormalTag, NormalTagCategories, sanitize_tag_string, Tag } from "./Tag";
 import Autocorrect from "./Autocorrect";
 import { Page, PageManager } from "./PageManager";
-import Alpine from "alpinejs";
+import { mount } from "../utils/awoo-jsx";
+import { ErrorList } from "./ErrorList";
+import { TagList } from "./TagList";
+import { TagBox } from "./TagBox";
+import { EditHistory } from "./EditHistory";
 
 const logger = new Logger("BetterTagBox");
 
-const EDIT_ICON = () => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" class="icon svg-icon">
-        {/* Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. */}
-        <path d="M441 58.9L453.1 71c9.4 9.4 9.4 24.6 0 33.9L424 134.1 377.9
-                88 407 58.9c9.4-9.4 24.6-9.4 33.9 0zM209.8 256.2L344 121.9
-                390.1 168 255.8 302.2c-2.9 2.9-6.5 5-10.4 6.1l-58.5 16.7
-                16.7-58.5c1.1-3.9 3.2-7.5 6.1-10.4zM373.1 25L175.8
-                222.2c-8.7 8.7-15 19.4-18.3 31.1l-28.6 100c-2.4 8.4-.1
-                17.4 6.1 23.6s15.2 8.5 23.6 6.1l100-28.6c11.8-3.4 22.5-9.7
-                31.1-18.3L487 138.9c28.1-28.1 28.1-73.7 0-101.8L474.9 25C446.8-3.1
-                401.2-3.1 373.1 25zM88 64C39.4 64 0 103.4 0 152L0 424c0 48.6 39.4
-                88 88 88l272 0c48.6 0 88-39.4 88-88l0-112c0-13.3-10.7-24-24-24s-24
-                10.7-24 24l0 112c0 22.1-17.9 40-40 40L88 464c-22.1 0-40-17.9-40-40l0-272c0-22.1
-                17.9-40 40-40l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L88 64z"/>
-    </svg> as Node as SVGElement).cloneNode(true);
-
-const DELETE_ICON = () => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512" class="icon svg-icon">
-        {/* Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. */}
-        <path d="M342.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192
-                210.7 86.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L146.7
-                256 41.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3
-                297.4 406.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.3 256 342.6 150.6z"/>
-    </svg> as Node as SVGElement).cloneNode(true);
-
-
-
-function node_is_html(node: HTMLElement | Text): node is HTMLElement {
+function node_is_html(node: Node): node is HTMLElement {
     return node.nodeType === Node.ELEMENT_NODE;
 }
 
@@ -52,51 +30,76 @@ const MUTUALLY_EXCLUSIVE: (string | string[])[][] = [
     [ "solo", [ ...OTHER_CHARCOUNTERS.difference(new Set([ "1other" ]))] ],
 ];
 
-export class BetterTagBox {
-    private tag_list = Alpine.reactive(new TagList());
+export class BetterTagBox extends HTMLElement {
+    public static formAssociated = true;
 
-    private notice: string[] = Alpine.reactive([]);
-    private error_tags = Alpine.reactive(new Set<string>());
+    private _initialized: boolean = false;
 
-    private _history: Tag[] = [];
+    private _tag_box = new TagBox(this);
+    public get tag_box() { return this._tag_box; }
 
-    private get tag_list_callbacks() {
-        const callback_builder = (category: string): [string, (t: Tag) => boolean] =>
-            [category, t => t instanceof NormalTag && !t.is_deprecated && t.category === category];
+    private _error_list = new ErrorList(this);
+    private _tag_list = new TagList(this);
 
-        const callbacks: ([string, (t: Tag) => boolean])[] = [
-            ...NormalTagCategories.map(callback_builder),
-            ["metatags", t => t instanceof MetaTag],
-            ["deprecated", t => t instanceof NormalTag && t.is_deprecated],
-            ["unknown", t => t instanceof NormalTag && t.category === "unknown"],
-        ];
+    private _history = new EditHistory();
 
-        return callbacks;
-    }
+    public connectedCallback() {
+        if (this._initialized) {
+            return;
+        }
 
-    private set tag_string(tags: string) {
-        this.tag_list.apply_tags(sanitize_tag_string(tags));
-    }
+        this._initialized = true;
 
-    private set tag_box(val: string) {
-        $("#awoo-tag-box").val(val);
-    }
+        logger.info("Initializing on", this);
 
-    public get tag_box(): string {
-        return $("#awoo-tag-box").val().toString().toLocaleLowerCase().trim().replace(" ", "_");
-    }
+        const copy_tags = mount(<a href="#">Copy tags</a>);
+        copy_tags.addEventListener("click", async e => {
+            e.preventDefault();
+            await navigator.clipboard.writeText(this._tag_list.tag_string);
+            Danbooru.Utility.notice("Tags copied");
 
-    public constructor(el: HTMLElement) {
-        logger.info("Initializing on", el);
+            $(copy_tags).trigger("blur");
+        });
 
-        this.tag_list = new TagList();
+        const paste_tags = mount(<a href="#">Paste tags</a>);
+        paste_tags.addEventListener("click", async e => {
+            e.preventDefault();
+            this._tag_list.apply_tags(await navigator.clipboard.readText());
+            Danbooru.Utility.notice("Tags pasted");
 
-        $("#post_tag_string").css("display", "none");
-    }
+            $(copy_tags).trigger("blur");
+        });
 
-    public init() {
+        const copy_controls = mount(
+            <span id="awoo-copy-controls">
+                {copy_tags}
+                {" | "}
+                {paste_tags}
+            </span>
+        );
+
+        this.append(
+            this._tag_box,
+            copy_controls,
+            this._error_list,
+            this._tag_list,
+        );
+
+        const override_check = mount(<input class="boolean optional toggle-switch" type="checkbox" id="awoo-override-check" />);
+
+        $(override_check).on("input", this.tag_list_updated.bind(this));
+
+        $("#form input[type='submit']").after(
+            mount(<div class="input inline-input inline-toggle-switch boolean !m-0" id="awoo-override-check-container">
+                {override_check}
+                <label class="boolean optional" for="awoo-override-check">Skip check</label>
+            </div>)
+        );
+
         const _this = this;
 
+        // Configure autocomplete
+        // https://github.com/danbooru/danbooru/blob/7ee8d101c9e0831568f622f49d6941a8229ba0fc/app/javascript/src/javascripts/autocomplete.js#L18
         $.widget("ui.autocomplete", $.ui.autocomplete, {
             options: {
                 delay: 0,
@@ -106,44 +109,9 @@ export class BetterTagBox {
                 focus: () => false,
             },
             _create: function () {
-                this.element.on("keydown.Autocomplete.tab", null, "tab", function (e: KeyboardEvent) {
-                    const input = $(this as HTMLInputElement);
-                    const instance = input.autocomplete("instance");
-                    const menu = (instance.menu as unknown as JQuery<HTMLElement> & { element: JQuery<HTMLElement>; }).element;
+                this.element.on("keydown.Autocomplete.tab", null, "tab", _this._on_autocomplete_tab.bind(_this));
 
-                    _this.tag_box = "";
-                    
-                    /* Not actually doing autocomplete */
-                    if (!menu.is(":visible")) {
-                        logger.info("Autocomplete not visible");
-                        _this._try_add_tag(_this.tag_box);
-                        e.preventDefault();
-                        return;
-                    }
-
-                    /* Autocomplete is open but nothing in focus -> select first one */
-                    if (menu.has(".ui-state-active").length === 0) {
-                        const first = menu.find(".ui-menu-item").first();
-                        const value = first.data("autocomplete-value") as string;
-
-                        const sanitize = (s: string) => s
-                            .toLowerCase()
-                            .trim()
-                            .replaceAll(" ", "_");
-
-                        const original_query = sanitize(first.data("original-query") as string);
-                        //const current_query = sanitize($("#awoo-tag-box").val() as string);
-                        
-                        const is_negated = original_query[0] === "-";
-                        
-                        input.autocomplete("close");
-                        _this._try_add_tag((is_negated ? "-" : "") + value);
-                    }
-
-                    e.preventDefault();
-                });
-
-                this._super();
+                (this as unknown as { _super(): void; })._super();
             },
             _renderItem: (list: JQuery<HTMLUListElement>, item: JQuery<HTMLLIElement>) => {
                 item.data("ui-autocomplete-item", item);
@@ -151,15 +119,81 @@ export class BetterTagBox {
             }
         });
 
-        $(document).off("change.danbooru", ".related-tags input");
-        $(document).off("click.danbooru", ".related-tags .tag-list a");
+        // Re-implement autocomplete to have more control
+        $(this._tag_box.input).autocomplete({
+            select: (e, ui) => {
+                e.preventDefault();
+
+                const el = ui.item as JQuery<HTMLLIElement>;
+
+                this._tag_box.text = (el.data("is-negated") ? "-" : "") + el.data("autocomplete-value");
+                //this._try_add_tag(this.tag_box);
+            },
+            source: async (req: { term: string; }, res: (data: JQuery<HTMLLIElement>[]) => void) => {
+                res(await this._autocomplete_source(req.term));
+            },
+        }).on("keydown", this._tag_box_keydown.bind(this));
+
+        // Disable old autocomplete
+        try {
+            $("#post_tag_string")
+                .removeAttr("data-autocomplete")
+                .off("selectionchange")
+                .autocomplete("destroy");
+        } catch {
+            /* May throw since autocomplete may not be initialized yet, just ignore */
+        }
+
+        $("#post_tag_string").data("uiAutocomplete", { close: () => {} });
+
+        // Some UI tweaks for coherency
+        $("label[for='post_tag_string']").attr("for", "awoo-tag-box");
+
+        $("#post_tag_string, #post_tag_string + .hint").css("display", "none");
+
+        $("#post_tag_string").on("change", e => {
+            this._tag_list.tag_string = (e.target as HTMLTextAreaElement).value;
+        });
+
+        $(document).off("change.danbooru", ".related-tags input")
+            .on("change.danbooru", ".related-tags input", e => this._toggle_tag(e.originalEvent!))
+            .off("click.danbooru", ".related-tags .tag-list a");
 
         Danbooru.RelatedTag.update_selected = _ => this._update_selected_tags();
         Danbooru.RelatedTag.toggle_tag = e => this._toggle_tag(e);
 
+        // Update checked tags once they're loaded
+        new MutationObserver((_, observer) => {
+            if ($("#related-tags-container li a[data-tag-name]").length > 0) {
+                this._update_selected_tags();
+
+                $("#related-tags-container li a[data-tag-name]").each((_, el) => {
+                    const tag = el.dataset.tagName!;
+                    const type = el.className.match(/tag-type-(\d)/)![1] as keyof typeof CATEGORY_TO_NAME;
+                    
+                    // Don't preregister metatags (they sometimes appear)
+
+                    if (!tag.includes(":") || !MetaTagCategories.includes(tag.split(":")[0] as MetaTagCategory)) {
+                        Tag.register(tag, type, false);
+                    }
+                });
+
+                this._tag_list.rebuild();
+
+                // observer.disconnect();
+            }
+
+        }).observe($("#related-tags-container")[0], { childList: true });
+
+        // Re-trigger if it's already loaded (probably the case)
+        if ($(".related-tags").length > 0) {
+            $(document).trigger("danbooru:show-related-tags");
+        }
+
         /* Just intercept all related tags clicks, this results in more consistent behavior */
         $("#related-tags-container").on("click", "a[data-tag-name]", e => this._toggle_tag(e as unknown as Event));
-        
+
+        // Parse special metatags we need to work properly
 
         const initial_tags = sanitize_tag_string($("#post_tag_string").val() as string || "");
         const initial_parent = $("#post_parent_id").val();
@@ -172,70 +206,32 @@ export class BetterTagBox {
             initial_tags.push(`rating:${initial_rating}`);
         }
 
-        /* Make the source's arttag always an arttag, even if it doesnt exist yet */
-        this.tag_string = initial_tags.map(tag => {
-            if (tag === $(".source-data-content a.tag-type-1").text()) {
-                return `artist:${tag}`;
-            }
+        // TODO
+        // Initial pools, favgroups
 
-            return tag;
-        }).join(" ");
-
-        Alpine.effect(() => {
-            this._tag_list_updated();
-        });
-
-        /* Re-implement autocomplete to have more control */
-        $("#awoo-tag-box").autocomplete({
-            select: (e, ui) => {
-                const el = ui.item as JQuery<HTMLLIElement>;
-
-                $("#awoo-tag-box").val((el.data("is-negated") ? "-" : "") + el.data("autocomplete-value"));
-                this._try_add_tag(this.tag_box);
-                e.preventDefault();
-            },
-            source: async (req: { term: string; }, res: (data: JQuery<HTMLLIElement>[]) => void) => {
-                res(await this._autocomplete_source(req.term));
-            },
-        });
-
-        try {
-            $("#post_tag_string")
-                .removeAttr("data-autocomplete")
-                .off("selectionchange")
-                .autocomplete("destroy");
-        } catch {
-            /* May throw since autocomplete may not be initialized yet, just ignore */
-        }
-
-        $("#post_tag_string").data("uiAutocomplete", { close: () => {} });
-
-        $("label[for='post_tag_string']").attr("for", "awoo-tag-box");
-
-        $(".post_tag_string .hint").css("display", "none");
-
+        // External inputs that should be reflected in the tag list
         $("#post_parent_id").on("input", e => {
-            this._try_add_tag(`parent:${$(e.target).val()}`);
-            this._tag_list_updated();
+            this._apply_tag(`parent:${$(e.target).val()}`);
         });
 
         $("#form input[name='post[rating]']").on("click", e => {
-            this._try_add_tag(`rating:${$(e.target).val()}`);
+            this._apply_tag(`rating:${$(e.target).val()}`);
         });
 
-        $("#post_tag_string").on("input.danbooru", e => {
-            /* Replace tags by a different value */
-            //this.tag_list.clear();
-            this.tag_string = $(e.target).val() as string;
-        });
+        /* Make the source's arttag always an arttag, even if it doesnt exist yet */
+        initial_tags.map(tag => {
+            if (tag === $(".source-data-content a.tag-type-1").text()) {
+                if (Tag.registered(tag) && Tag.safe_recall(tag).category === "artist") {
+                    return tag;
+                } else {
+                    return `artist:${tag}`;
+                }
+            }
 
-        $("#form input[type='submit']").after(<div class="input inline-input inline-toggle-switch boolean !m-0" id="awoo-override-check-container">
-            <input class="boolean optional toggle-switch" type="checkbox" id="awoo-override-check" x-on:change="tagbox._tag_list_updated()"/>
-            <label class="boolean optional" for="awoo-override-check">Skip check</label>
-        </div>);
+            return tag;
+        }).forEach(tag => this._apply_tag(tag));
 
-        $(document).one("danbooru:show-related-tags", _ => this._update_selected_tags());
-
+        //
         switch (PageManager.current_page()) {
             case Page.UploadSingle: {
                 $("#awoo-tag-box").focus();
@@ -243,8 +239,8 @@ export class BetterTagBox {
                 /* Non-web sources don't have source data */
                 if ($(".source-data").length > 0) {
                     new MutationObserver(_ => {
-                        Alpine.nextTick(() => this._commentary_changed());
-                    }).observe($(".source-data")[0].parentElement, { childList: true });
+                        this._commentary_changed();
+                    }).observe($(".source-data")[0].parentElement!, { childList: true });
             
                     $("#post_artist_commentary_original_title,#post_artist_commentary_original_description").on("change", _ => this._commentary_changed() );
                 }
@@ -262,7 +258,76 @@ export class BetterTagBox {
         }
     }
 
-    private _try_add_tag(tag: string) {
+    private _on_autocomplete_tab(e: JQuery.KeyDownEvent) {
+        // TODO: only allow removal of deprecated tags, not addition
+        e.preventDefault();
+
+        const input = $(this._tag_box.input);
+        const instance = input.autocomplete("instance");
+        const menu = (instance.menu as unknown as JQuery<HTMLElement> & { element: JQuery<HTMLElement>; }).element;
+
+        /* Not actually doing autocomplete */
+        if (!menu.is(":visible")) {
+            logger.info("Autocomplete not visible");
+
+            // So just add the current tag string
+            this._apply_tag(this._tag_box.text_reset(), true);
+            return;
+        }
+
+        /* Autocomplete is open but nothing in focus -> select first one */
+        if (menu.has(".ui-state-active").length === 0) {
+            const first = menu.find(".ui-menu-item").first();
+            const value = first.data("autocomplete-value") as string;
+
+            const sanitize = (s: string) => s
+                .toLowerCase()
+                .trim()
+                .replaceAll(" ", "_");
+
+            const original_query = sanitize(first.data("original-query") as string);
+            //const current_query = sanitize($("#awoo-tag-box").val() as string);
+            
+            const is_negated = original_query[0] === "-";
+            
+            input.autocomplete("close");
+            this._apply_tag((is_negated ? "-" : "") + value, true);
+            this._tag_box.text = "";
+        }
+    }
+
+    private async _autocomplete_source(query: string): Promise<JQuery<HTMLLIElement>[]> {
+        // TODO maybe we can cache this, it's for a single page anyway
+        const is_negated = query[0] === "-";
+
+        const param = $.param({
+            "search[query]": is_negated ? query.slice(1) : query,
+            "search[type]": "tag_query",
+            "limit": Danbooru.Autocomplete.MAX_RESULTS,
+            "version": Danbooru.Autocomplete.VERSION
+        });
+
+        const res = await fetch(`/autocomplete?${param}`, {
+            method: "GET",
+            mode: "same-origin",
+        });
+
+        const items = $(await res.text()).find("li").toArray().map(e => $(e));
+
+        items.forEach(e => {
+            e.data("original-query", query)
+             .data("is-negated", is_negated);
+
+            // Register everything since we're getting the data anyway
+            Tag.register(e.data("autocomplete-value"), e.data("autocomplete-category"), e.data("autocomplete-is-deprecated"));
+        });
+
+        return items as JQuery<HTMLLIElement>[];
+    }
+
+    private _apply_tag(tag: string, add_to_history: boolean = false) {
+        logger.info(`Applying: "${tag}"`);
+
         if (!tag) {
             return;
         }
@@ -281,40 +346,95 @@ export class BetterTagBox {
 
         if (!parsed) {
             /* Can't parse it, what to do? */
-            $("#awoo-tag-box").parent().addClass("field_with_errors");
-            $("#awoo-tag-box").one("input", e => e.target.parentElement.classList.remove("field_with_errors"));
+            // this.parentElement?.classList.add("field_with_errors");
+
+            // $(this._tag_box.input).one("input", e => this.parentElement?.classList.remove("field_with_errors"));
             return;
         }
         
-        $("#awoo-tag-box").parent().removeClass("field_with_errors");
+        this.parentElement?.classList.remove("field_with_errors");
 
-        this.tag_list.apply_tag(parsed);
+        this._tag_list.apply_tag(parsed);
 
-        /* Only store tag addition in history */
-        if (parsed.is_add && !(parsed instanceof MetaTag && parsed.key === "rating")) {
-            this._history.push(parsed);
+        if (add_to_history) {
+            this._add_to_history(parsed);
+        }
+        // this.tag_list_updated();
+    }
 
-            this._tag_list_updated();
+    private _tag_box_keydown(e: JQuery.KeyDownEvent) {
+        switch (e.key) {
+            case "Enter":
+                this._apply_tag(this._tag_box.text_reset(), true);
+
+                if (e.ctrlKey) {
+                    e.preventDefault();
+                    $("#form input[type='submit']").trigger("click");
+                    return;
+                }
+                break;
+
+            case " ":
+                e.preventDefault();
+
+                $(this._tag_box.input).autocomplete("close");
+
+                this._apply_tag(this._tag_box.text_reset(), true);
+                break;
+
+            case "ArrowLeft":
+            case "Backspace":
+                if ((e.target as HTMLInputElement).selectionStart === 0) {
+                    e.preventDefault();
+                    this._try_undo(e.key === "Backspace");
+                }
+                break;
         }
     }
 
-    private _tag_list_updated() {
-        $("#post_tag_string").val(this.tag_list.tag_string).trigger("input.$");
+    private _toggle_tag(e: Event): void {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const tag: string = $(e.target!).closest("li").find("a").data("tag-name");
+
+        logger.info("Toggling", tag);
+
+        this._tag_list.toggle_tag(Tag.parse_tag(tag)!);
+        // this.tag_list_updated();
+    }
+
+    private _update_selected_tags() {
+        $(".related-tags li").each((_, el) => {
+            const li = $(el);
+
+            const tag_name = li.find("a[data-tag-name]").data("tag-name");
+
+            if (this._tag_list.has_tag(Tag.parse_tag(tag_name)!)) {
+                logger.debug("Selecting", li.find("a[data-tag-name]"));
+
+                li.addClass("selected").find("input").prop("checked", true);
+            } else {
+                li.removeClass("selected").find("input").prop("checked", false);
+            }
+        });
+    }
+
+    public tag_list_updated() {
+        $("#post_tag_string").val(this._tag_list.tag_string).trigger("input.$");
 
         this._update_selected_tags();
 
-        // logger.info("New tag string:", this.tag_list.tag_string);
-
-        /* Apply tags that do things */
-        if (this.tag_list.contains("rating")) {
-            const tag = this.tag_list.get("rating") as MetaTag;
+        // These do things
+        if (this._tag_list.has_unique_tag("rating")) {
+            const tag = this._tag_list.get_unique_tag("rating") as MetaTag;
             const rating = tag.value[0];
 
             $(`#post_rating_${rating}`).prop("checked", true);
         }
 
-        if (this.tag_list.contains("parent")) {
-            const tag = this.tag_list.get("parent") as MetaTag;
+        if (this._tag_list.has_unique_tag("parent")) {
+            const tag = this._tag_list.get_unique_tag("parent") as MetaTag;
 
             if (tag.is_add) {
                 $("#post_parent_id").val(tag.value);
@@ -327,152 +447,91 @@ export class BetterTagBox {
             }
         }
 
+        // Finalize update
         const submit_btn = $("#form input[type='submit']");
 
         const can_submit = $("#awoo-override-check").is(":checked") || this._can_submit();
         submit_btn.prop("disabled", !can_submit);
-
-        if (can_submit && submit_btn.attr("data-submit-queued") === "true") {
-            submit_btn.click();
-        } else {
-            submit_btn.removeAttr("data-submit-queued");
-        }
-    }
-
-    private _edit_tag(tag: Tag) {
-        this.tag_list.remove_tag(tag);
-
-        const value = tag.display_name();
-
-        const tag_box: JQuery<HTMLInputElement> = $("#awoo-tag-box");
-        tag_box.val(value);
-        tag_box.select();
-        tag_box[0].setSelectionRange(value.length, value.length);
-        tag_box.autocomplete("search", value);
-    }
-
-    private _update_selected_tags() {
-        $(".related-tags li").each((_, el) => {
-            const li = $(el);
-
-            const tag_name = li.find("a[data-tag-name]").data("tag-name");
-
-            if (this.tag_list.has(t => t.unique_name() === tag_name)) {
-                logger.debug("Selecting", li.find("a[data-tag-name]"));
-
-                li.addClass("selected").find("input").prop("checked", true);
-            } else {
-                li.removeClass("selected").find("input").prop("checked", false);
-            }
-        });
-    }
-
-    private _toggle_tag(e: Event): void {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-
-        const tag: string = $(e.target).closest("li").find("a").data("tag-name");
-
-        logger.info("Toggling", tag);
-
-        if (this.tag_list.contains(tag)) {
-            this.tag_list.remove_tag(tag);
-        } else {
-            this.tag_list.apply_tag(tag);
-        }
-
-        this._update_selected_tags();
     }
 
     private _can_submit(): boolean {
-        let ret = true;
-        
-        /* This is allowed apparently */
-        this.notice.length = 0;
+        this._error_list.clear();
 
-        this.error_tags.clear();
+        /// Some basics
+        if ($(".upload-pixel-perfect-duplicate-warning").length > 0) {
+            this._error_list.add("Pixel-perfect duplicate");
+        }
+        ///
 
         /// Has rating
+        // Tagging rating:g etc. checks the button so this checks for that too
         if ($("input[name='post[rating]']:checked").length === 0) {
-            ret = false;
-            this.notice.push("No rating");
+            this._error_list.add("No rating");
         }
         ///
 
         /// Has tags at all
-        if (this.tag_list.length === 0) {
-            ret = false;
-            this.notice.push("No tags");
+        if (this._tag_list.normal_tag_count === 0) {
+            this._error_list.add("No tags");
         }
         ///
 
-        /// Has deprecated, pending, unknown tags
-        const deprecated_tags: NormalTag[] = [];
-        const pending_tags: NormalTag[] = [];
-        const unknown_tags: NormalTag[] = [];
-        for (const tag of this.tag_list.tags.filter(t => t instanceof NormalTag)) {
-            if (tag.is_deprecated) {
-                deprecated_tags.push(tag);
-            } else if (tag.category === "unknown") {
-                if (tag.is_new) {
-                    unknown_tags.push(tag);
-                } else {
-                    pending_tags.push(tag);
-                }
-            }
+        const deprecated = $("#awoo-tag-list > ul:not([data-tag-type='unknown']) > li[data-is-deprecated='true']")
+                                .map((_, e) => e.dataset.key).get();
+
+        if (deprecated.length > 0) {
+            this._error_list.add(`Deprecated: ${deprecated.join(", ")}`);
         }
 
-        ret &&= ((deprecated_tags.length === 0) && (pending_tags.length === 0) && (unknown_tags.length === 0));
+        // Unknown tags are never marked as deprecated, so no dupes here
+        const unknown = $("#awoo-tag-list > ul[data-tag-type='unknown'] > li").map((_, e) => e.dataset.key).get();
 
-        if (deprecated_tags.length > 0) this.notice.push(`Deprecated: ${deprecated_tags.join(", ")}`);
-        // This would be annoying
-        // if (   pending_tags.length > 0) notice.push(`Pending: ${pending_tags.join(", ")}`);
-        if (   unknown_tags.length > 0) this.notice.push(`Unknown: ${unknown_tags.join(", ")}`);
-        ///
-        
+        if (unknown.length > 0) {
+            this._error_list.add(`Unknown: ${unknown.join(", ")}`);
+        }
+
+        // A bit easier to manipulate
+        const tags = new Set(this._tag_list.tag_names);
+
         /// No artist tag if required
-        if (this.tag_list.count_for_category("artist") === 0) {
-            if (!this.tag_list.contains("artist_request")
-                && !this.tag_list.contains("official_art")) {
+        if (this._tag_list.count_for_category("artist") === 0) {
+            if (!tags.has("artist_request") && !tags.has("official_art")) {
 
-                this.notice.push("No artist");
-                ret = false;
+                this._error_list.add("No artist");
             }
         }
         ///
 
         /// No copyright tags
-        if (this.tag_list.count_for_category("copyright") === 0 && !this.tag_list.contains("copyright_request")) {
-            this.notice.push("No copyright");
-            ret = false;
+        if (this._tag_list.count_for_category("copyright") === 0 && !tags.has("copyright_request")) {
+            this._error_list.add("No copyright");
+        }
+        ///
+
+        /// No charcounters
+        const is_char_counter = (t: string) => GIRL_CHARCOUNTERS.has(t) || BOY_CHARCOUNTERS.has(t) || OTHER_CHARCOUNTERS.has(t);
+        if (!tags.has("no_humans") && [...tags].filter(is_char_counter).length === 0) {
+            this._error_list.add("No charcounters");
         }
         ///
 
         /// No mutually exclusive tags
-        const tags = new Set(this.tag_list.tag_names);
-
+        // Everyhing within a group is mutually exclusive
         let i = 0;
         for (const group of MUTUALLY_EXCLUSIVE) {
             ++i;
 
+            // Individual tags and groups of tags can be mutually exclusive
             const matches: (string | string[])[] = [];
 
             for (const item of group) {
                 if (typeof item === "string") {
-                    for (const tag of tags) {
-                        if (item === tag) {
-                            matches.push(tag);
-                            /* Tags are unique already */
-                            break;
-                        }
+                    // A single tag
+                    if (tags.has(item)) {
+                        matches.push(item);
                     }
                 } else {
-                    const submatches: string[] = [];
-                    for (const tag of tags) {
-                        if (item.includes(tag)) {
-                            submatches.push(tag);
-                        }
-                    }
+                    const submatches = [...tags].filter(t => item.includes(t));
 
                     if (submatches.length > 0) {
                         matches.push(submatches);
@@ -483,41 +542,26 @@ export class BetterTagBox {
             if (matches.length > 1) {
                 const flat_matches = matches.flat();
                 
-                this.notice.push(`Conflicting tags: ${flat_matches.sort().join(", ")}`);
-
-                flat_matches.forEach(match => this.error_tags.add(match));
+                this._error_list.add(`Conflicting: ${flat_matches.sort().join(", ")}`);
             }
         }
     
-        ///
-
-        /// No charcounters
-        if (!tags.has("no_humans")
-            && [...tags].filter(t => GIRL_CHARCOUNTERS.has(t) || BOY_CHARCOUNTERS.has(t) || OTHER_CHARCOUNTERS.has(t)).length === 0) {
-            ret = false;
-            this.notice.push("No charcounters");
-        }
-        ///
-
         /// No commentary tags despite being applicable
         if (!tags.has("commentary") && !tags.has("commentary_request") && !tags.has("untranslatable_commentary") && !tags.has("partial_commentary")
             && ($("#post_artist_commentary_original_title,#artist_commentary_original_title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description").val())) {
         
-            ret = false;
-
             const title = $("#post_artist_commentary_original_title,#artist_commentary_original_title").val() as string;
             const body = $("#post_artist_commentary_original_description,#artist_commentary_original_description").val() as string;
 
             const commentary = title + ((title.length > 0 && body.length > 0) ? "<code>\\n</code>" : "") + body;
 
-            this.notice.push(`No commentary tags: "${commentary.slice(0, 10)}${commentary.length > 10 ? "..." : ""}"`);
+            this._error_list.add(`No commentary tags: "${commentary.slice(0, 10)}${commentary.length > 10 ? "..." : ""}"`);
         }
 
         if (($("#post_translated_commentary_title").val() || $("#post_translated_commentary_desc").val())
             && !tags.has("commentary") && !tags.has("partial_commentary")) {
             
-            ret = false;
-            this.notice.push("No (partial) commentary tag");
+            this._error_list.add("No (partial) commentary tag");
         }
         ///
 
@@ -525,7 +569,6 @@ export class BetterTagBox {
         // TODO: Handle specific *_commentary tags
         if (!($("#post_artist_commentary_original_title,#artist_commentary_original_title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description").val())
             && (tags.has("commentary") || tags.has("commentary_request") || tags.has("partial_commentary"))) {
-            ret = false;
 
             const which: string[] = [];
 
@@ -533,50 +576,11 @@ export class BetterTagBox {
             if (tags.has("commentary_request")) which.push("commentary_request");
             if (tags.has("partial_commentary")) which.push("partial_commentary");
 
-            this.notice.push(`Unneeded commentary tags: ${which.join(", ")}`);
-
-            which.forEach(t => this.error_tags.add(t));
+            this._error_list.add(`Unneeded commentary tags: ${which.join(", ")}`);
         }
+        ///
 
-        return ret;
-    }
-
-    private _tag_box_keydown(e: KeyboardEvent) {
-        switch (e.key) {
-            case "Enter":
-                this._try_add_tag(this.tag_box);
-                this.tag_box = "";
-
-                if (e.ctrlKey) {
-                    e.preventDefault();
-                    const submit_btn = $("#form input[type='submit']");
-
-                    if (submit_btn.prop("disabled")) {
-                        submit_btn.attr("data-submit-queued", "true");
-                    } else {
-                        submit_btn.click();
-                    }
-                    return;
-                }
-                break;
-
-            case " ":
-                e.preventDefault();
-
-                $("#awoo-tag-box").autocomplete("close");
-
-                this._try_add_tag(this.tag_box);
-                this.tag_box = "";
-                break;
-
-            case "ArrowLeft":
-            case "Backspace":
-                if (!this.tag_box && (e.target as HTMLInputElement).selectionStart === 0) {
-                    e.preventDefault();
-                    this._try_undo(e.key === "Backspace");
-                }
-                break;
-        }
+        return this._error_list.length === 0;
     }
 
     private async _commentary_changed(): Promise<void> {
@@ -603,7 +607,7 @@ export class BetterTagBox {
 
             const html = $(`<div>${res}</div>`);
 
-            const walker = document.createTreeWalker(html[0], NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_ALL, (node: HTMLElement | Text) => {
+            const walker = document.createTreeWalker(html[0], NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_ALL, (node: Node) => {
                 if (node_is_html(node)) {
                     if (node.tagName === "A" && node.innerText[0] === "#") {
                         /* Skip hashtag links */
@@ -635,50 +639,35 @@ export class BetterTagBox {
         logger.info("Hashtag-only:", hashtag_only, source_title, source_description);
 
         if (hashtag_only) {
-            this.tag_list.apply_tags(commentary_tags);
+            commentary_tags.forEach(tag => this._apply_tag(tag));
         } else {
-            this.tag_list.remove_tags(commentary_tags);
+            commentary_tags.forEach(tag => this._tag_list.remove_tag(Tag.parse_tag(tag)!));
         }
+    }
+
+    private _add_to_history(tag: Tag) {
+        this._history.push(tag);
     }
 
     private _try_undo(select: boolean) {
-        if (this._history.length === 0) {
+        const prev = this._history.pop();
+        if (!prev) {
             return;
         }
 
-        const last = this._history.pop();
-
-        this.tag_list.remove_tag(last);
-        $("#awoo-tag-box").val(last.display_name());
+        // Remove & edit
+        // Tag removals are "edited" as normal tags,
+        // so you can easily add them back
+        this._tag_list.remove_tag(prev);
+        this._tag_box.input.value = prev.display_name();
 
         if (select) {
-            $("#awoo-tag-box").select();
+            this._tag_box.input.select();
         }
-    }
-
-    private async _autocomplete_source(query: string): Promise<JQuery<HTMLLIElement>[]> {
-        const is_negated = query[0] === "-";
-
-        const param = $.param({
-            "search[query]": is_negated ? query.slice(1) : query,
-            "search[type]": "tag_query",
-            "limit": Danbooru.Autocomplete.MAX_RESULTS,
-            "version": Danbooru.Autocomplete.VERSION
-        });
-
-        const res = await fetch(`/autocomplete?${param}`, {
-            method: "GET",
-            mode: "same-origin",
-        });
-
-        const items = $(await res.text()).find("li").toArray().map(e => $(e));
-
-        items.forEach(e => e.data("original-query", query).data("is-negated", is_negated));
-        return items;
     }
 }
 
-unsafeWindow["BetterTagBox"] = BetterTagBox;
+customElements.define("better-tag-box", BetterTagBox);
 
 export default class BetterTagBoxFeature extends Feature {
     public constructor() {
@@ -692,79 +681,11 @@ export default class BetterTagBoxFeature extends Feature {
 
         $("#post_tag_string").parent()
             .addClass("flex flex-col gap-2")
-            .append(this._make_tag_box());
+            .append(mount(<better-tag-box class="flex flex-col gap-2" id="awoo-tag-box" />));
         
     }
 
     public disable() {
         logger.info("Disabling");
-    }
-
-    private _make_tag_box(): HTMLElement {
-        return <span x-data="{ tagbox: new BetterTagBox($el) }" x-init="tagbox.init()" class="flex flex-col gap-2">
-            <input type="text" id="awoo-tag-box" x-on:keydown="tagbox._tag_box_keydown.bind(tagbox)" />
-            <span id="awoo-copy-controls">
-                <a href="javascript:void()"
-                    x-on:click="$event.preventDefault();
-                                await navigator.clipboard.writeText(tagbox.tag_list.tag_string);
-                                Danbooru.Utility.notice('Tags copied');
-                                $($event.target).blur();">
-                        Copy tags</a>
-                {" | "}
-                <a href="javascript:void()"
-                    x-on:click="$event.preventDefault();
-                                tagbox.tag_string = await navigator.clipboard.readText();
-                                Danbooru.Utility.notice('Tags pasted');
-                                $($event.target).blur();">Paste tags</a>
-            </span>
-            <template x-if="tagbox.notice.length > 0">
-                <div id="awoo-error-list" class="p-2 h-fit space-y-1 card">
-                    <ul>
-                        <template x-for="notice in tagbox.notice">
-                            <li class="awoo-tag-error" x-html="notice"></li>
-                        </template>
-                    </ul>
-                </div>
-            </template>
-            <div id="awoo-tag-list" class="p-2 h-fit space-y-1 card">
-                <ul>
-                    <template x-for="[what, cb] in tagbox.tag_list_callbacks">
-                        <span>
-                            <template x-for="tag in tagbox.tag_list.filter(cb).sort()" x-bind:data-what="what">
-                                <li class="awoo-tag"
-                                    x-bind:class="{ 'awoo-tag-error': tagbox.error_tags.has(tag.tag_string()), [tag.class_string()]: true,  }"
-                                    x-bind:data-tag-string="tag.tag_string()"
-                                    x-bind:data-tag-type="tag?.category || 'unknown'">
-                                    <template x-if="tag instanceof MetaTag && tag.key === 'rating'">
-                                        <span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
-                                    </template>
-                                    <template x-if="!(tag instanceof MetaTag && tag.key === 'rating')">
-                                        <span>
-                                            <a href="javascript:void()"
-                                                x-bind:title="'Remove &quot;' + tag.display_name() + '&quot;'"
-                                                x-on:click="$event.preventDefault(); tagbox.tag_list.remove_tag(tag);">
-                                                {DELETE_ICON()}
-                                            </a>
-                                            &nbsp;
-                                            <a href="javascript:void()"
-                                                x-bind:title="'Edit &quot;' + tag.display_name() + '&quot;'"
-                                                x-on:click="$event.preventDefault(); tagbox._edit_tag(tag);">
-                                                {EDIT_ICON()}
-                                            </a>
-                                            &nbsp;
-                                        </span>
-                                    </template>
-
-                                    <a target="_blank"
-                                        x-bind:class="{ ['tag-type-' + tag.category_id]: (tag instanceof NormalTag && tag.is_add && tag.category !== 'unknown') }"
-                                        x-bind:href="'/posts?tags=' + tag.search_string()"
-                                        x-text="tag.display_name()"></a>
-                                </li>
-                            </template>
-                        </span>
-                    </template>
-                </ul>
-            </div>
-        </span>;
     }
 }

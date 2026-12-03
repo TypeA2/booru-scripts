@@ -1,8 +1,9 @@
 import Feature from "./Feature";
-import Logger from "./Logger";
+import Logger from "../utils/Logger";
 import Options from "./Options";
 import { sanitize_tag_string } from "./Tag";
 import { notice } from "./Util";
+import { mount } from "../utils/awoo-jsx";
 
 const logger = new Logger("OneUp");
 
@@ -54,7 +55,7 @@ export default class OneUpFeature extends Feature {
          * https://danbooru.donmai.us/tags?search[name_or_alias_matches]=*_sample&limit=1000
          * https://danbooru.donmai.us/tags?search[name_or_alias_matches]=bad_*_id&limit=1000
          */
-        const tags = sanitize_tag_string(data.post.dataset.tags)
+        const tags = sanitize_tag_string(data.post.dataset.tags!)
             .filter(tag =>
                 tag === "social_commentary"
                 || !(
@@ -76,7 +77,7 @@ export default class OneUpFeature extends Feature {
 
         switch (data.mode) {
             case "parent":
-                $("#post_parent_id").val(data.post.dataset.id);
+                $("#post_parent_id").val(data.post.dataset.id!);
                 tags.push(`parent:${data.post.dataset.id}`);
                 break;
 
@@ -88,7 +89,7 @@ export default class OneUpFeature extends Feature {
 
         $("#post_tag_string")
             .val(tags.join(" "))
-            .trigger("input");
+            .trigger("change");
 
         // TODO: fix
         // tags_field.scrollTop(tags_field[0].scrollHeight);
@@ -98,19 +99,19 @@ export default class OneUpFeature extends Feature {
         $(".tab.source-tab")[0].click();
 
         if (was_translated) {
-            notice(<>
+            notice(mount(<>
                 <span> Tags copied. Please check the </span>
                 <a class="tag-type-5" href="/wiki_pages/commentary" target="_blank">commentary</a>
                 <span> and </span>
                 <a class="tag-type-5" href="/wiki_pages/translation_request" target="_blank">translation</a>
                 <span> tags.</span>
-            </>);
+            </>));
         } else {
-            notice(<>
+            notice(mount(<>
                 <span> Tags copied. Please check the </span>
                 <a class="tag-type-5" href="/wiki_pages/commentary" target="_blank">commentary</a>
                 <span> tags.</span>
-            </>);
+            </>));
         }
     }
 
@@ -118,14 +119,14 @@ export default class OneUpFeature extends Feature {
         for (const post of document.querySelectorAll<HTMLElement>(".similar-images-component article")) {
             const target = post.querySelector<HTMLElement>(":has(> div > .iqdb-similarity-score)");
 
-            target.appendChild(<div>
+            target!.appendChild(mount(<div>
                 {"Make: "}
                 <a class="awoo-link" href="#" onclick={this.copy_tags.bind(this, { post, mode:"parent" })}>parent</a>
                 <span class="awoo-sep"> | </span>
                 <a class="awoo-link" href="#" onclick={this.copy_tags.bind(this, { post, mode: "another_child"})}>nth child</a>
                 <span class="awoo-sep"> | </span>
                 <a class="awoo-link" href="#" onclick={this.copy_tags.bind(this, { post, mode: "child" })}>child</a>
-            </div>);
+            </div>));
         }
     }
 
@@ -139,7 +140,7 @@ export default class OneUpFeature extends Feature {
                         for (const node of mutation.addedNodes) {
                             if ((node as HTMLElement).className === "similar-images-component") {
                                 this.process_elements();
-                                observer.disconnect();
+                                // observer.disconnect();
                                 return;
                             }
                         }
@@ -149,7 +150,7 @@ export default class OneUpFeature extends Feature {
         };
         
         const observer = new MutationObserver(mutation_callback);
-        observer.observe(document.getElementById("iqdb-similar"), { subtree: true, childList: true });
+        observer.observe(document.getElementById("iqdb-similar")!, { subtree: true, childList: true });
     }
 
     public disable(): void {

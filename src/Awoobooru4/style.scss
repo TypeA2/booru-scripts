@@ -1,6 +1,27 @@
 /* global css */
+#awoo-tag-box {
+    width: 100%;
+}
+
+[data-autocomplete-is-deprecated="true"] > div > a {
+    color: var(--low-post-count-color) !important;
+    text-decoration: line-through;
+}
+
 #awoo-tag-list {
     max-width: 100%;
+}
+
+#awoo-tag-list > ul {
+    margin-top: 0;
+}
+
+#awoo-tag-list svg.icon {
+    fill: var(--link-color);
+}
+
+#awoo-tag-box > *:has(> div.card > ul):not(:has(ul > li)) {
+    display: none;
 }
 
 .awoo-tag {
@@ -32,6 +53,8 @@
     margin-left: 0.5em;
 }
 
+/*
 #awoo-tag-list:has(> ul:empty) {
     display: none;
 }
+*/

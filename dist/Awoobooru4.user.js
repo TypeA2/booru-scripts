@@ -3,7 +3,7 @@
 // @namespace   https://github.com/TypeA2/booru-scripts
 // @match       *://*.donmai.us/*
 // @match       *://cos.lycore.co/*
-// @version     4.1.9
+// @version     4.2.0
 // @author      TypeA2
 // @description Various utilities to make life easier
 // @require     https://cdn.jsdelivr.net/npm/@violentmonkey/dom@2
@@ -17,26 +17,7 @@
 // @grant       GM_setValue
 // ==/UserScript==
 
-(function(Alpine){'use strict';var css_248z$2 = "#awoo-tag-list{max-width:100%}.awoo-tag{margin:1px}.awoo-tag a{fill:var(--link-color)}.awoo-tag-error{padding:.2em}.awoo-tag-error:not(:last-child){border-bottom:1px solid var(--form-input-border-color)}#awoo-error-list,.awoo-tag-deprecated,.awoo-tag-error,.awoo-tag-unknown{background-color:var(--notice-error-background)}#awoo-copy-controls{display:block}#awoo-override-check-container{margin-bottom:0!important;margin-left:.5em}#awoo-tag-list:has(>ul:empty){display:none}";function mount(vnode) {
-  if ((vnode == null ? void 0 : vnode.vtype) === 1) {
-    const {
-      type,
-      props
-    } = vnode;
-    if (type === "template") {
-      /* Special handling for template so children are handled correctly */
-      const child = props.children;
-      props.children = undefined;
-      const mounted = VM.hm("template", props, null);
-      mounted.innerHTML = child.outerHTML;
-      return mounted;
-    }
-  }
-  return VM.mountDom(vnode);
-}
-function awoo_jsx_hm$1(...args) {
-  return mount(VM.h(...args));
-}class Logger {
+(function(){'use strict';var css_248z$2 = "#awoo-tag-box{width:100%}[data-autocomplete-is-deprecated=true]>div>a{color:var(--low-post-count-color)!important;text-decoration:line-through}#awoo-tag-list{max-width:100%}#awoo-tag-list>ul{margin-top:0}#awoo-tag-list svg.icon{fill:var(--link-color)}#awoo-tag-box>:has(>div.card>ul):not(:has(ul>li)){display:none}.awoo-tag{margin:1px}.awoo-tag a{fill:var(--link-color)}.awoo-tag-error{padding:.2em}.awoo-tag-error:not(:last-child){border-bottom:1px solid var(--form-input-border-color)}#awoo-error-list,.awoo-tag-deprecated,.awoo-tag-error,.awoo-tag-unknown{background-color:var(--notice-error-background)}#awoo-copy-controls{display:block}#awoo-override-check-container{margin-bottom:0!important;margin-left:.5em}";class Logger {
   log(func, ...args) {
     func.apply(null, [`[${this.instance_name}]`, ...args]);
   }
@@ -173,20 +154,45 @@ const CATEGORY_TO_NAME = {
   "1": "artist",
   "3": "copyright",
   "4": "character",
-  "5": "meta"
+  "5": "meta",
+  "-1": "unknown"
 };
 const CATEGORY_TO_ID = {
   general: 0,
   artist: 1,
   copyright: 3,
   character: 4,
-  meta: 5
+  meta: 5,
+  unknown: -1
 };
+const DISPLAY_ORDER = ["artist", "copyright", "character", "general", "meta", "meta-meta", "unknown"];
 function sanitize_tag_string(tags) {
   return tags.split(/([\s\n])/).map(tag => tag.toLowerCase()).filter(s => /\S/.test(s)).sort();
 }
 const PARENT_CHILD_TEXT_ARGS = ["active", "any", "appealed", "banned", "deleted", "flagged", "modqueue", "none", "pending", "unmoderated"];
 class Tag {
+  static register(tag, type, deprecated) {
+    if (!this._registry.has(tag)) {
+      this._registry.set(tag, new NormalTag(tag, CATEGORY_TO_NAME[type], deprecated, false, false));
+    }
+  }
+  static registered(tag) {
+    return this._registry.has(tag);
+  }
+  static safe_recall(tag) {
+    if (!this._registry.has(tag)) {
+      return {
+        category: "unknown",
+        deprecated: false
+      };
+    }
+    const res = this._registry.get(tag);
+    return {
+      category: res.category,
+      deprecated: res.is_deprecated
+    };
+  }
+
   /* Is this tag being added or removed */
 
   constructor(is_add) {
@@ -198,6 +204,21 @@ class Tag {
   toString() {
     return this.display_name();
   }
+
+  // Metatags like parent, rating, locked may only appear once
+  // Otherwise this is equivalent to the tag name
+
+  // Normal tags get removed outright, but some metatags are displayed
+  // as "removed" in the tag list
+  // TODO: Really true?
+
+  // How this tag appears in the complete tag string
+  // So with `-` if negated, and with a category prefix if new
+
+  // How this tag would be searched for in a normal tag search
+
+  // Which classes to add to the tag's displaying element
+
   static parse_tag(tag) {
     if (tag instanceof Tag) {
       return tag;
@@ -210,7 +231,18 @@ class Tag {
       const [prefix, name] = raw_tag.split(":", 2);
       if (prefix in PREFIX_TO_CATEGORY) {
         /* Tag with explicit category */
-        return new NormalTag(name, PREFIX_TO_CATEGORY[prefix], false, true, is_add);
+        // Return as normal if the explicit category is the same as the existing category
+        const prefix_category = PREFIX_TO_CATEGORY[prefix];
+        const {
+          category,
+          deprecated
+        } = Tag.safe_recall(name);
+        if (category === prefix_category) {
+          return new NormalTag(name, category, deprecated, false, is_add);
+        } else {
+          // TODO: can technically be deprecated, but then the tagger is an idiot
+          return new NormalTag(name, prefix_category, false, true, is_add);
+        }
       } else if (MetaTagCategories.includes(prefix)) {
         /**
          * A few considerations:
@@ -237,17 +269,23 @@ class Tag {
     }
 
     /* If the tag is already present somewhere on the page we can now it's type */
-    const el = $(`[data-tag-name="${raw_tag}"]`);
-    if (el.length > 0) {
-      for (const cls of el[0].classList) {
-        if (cls.startsWith("tag-type-")) {
-          return new NormalTag(raw_tag, CATEGORY_TO_NAME[cls[9]], false, false, is_add);
-        }
-      }
-    }
-    return new NormalTag(raw_tag, "unknown", false, false, is_add);
+    //const el = $(`[data-tag-name="${raw_tag}"]`);
+    //if (el.length > 0) {
+    //    for (const cls of el[0].classList) {
+    //        if (cls.startsWith("tag-type-")) {
+    //            return new NormalTag(raw_tag, CATEGORY_TO_NAME[cls[9] as keyof typeof CATEGORY_TO_NAME], false, false, is_add);
+    //        }
+    //    }
+    //}
+
+    const {
+      category,
+      deprecated
+    } = Tag.safe_recall(raw_tag);
+    return new NormalTag(raw_tag, category, deprecated, false, is_add);
   }
 }
+Tag._registry = new Map();
 
 /* Any normal tag, new or not */
 class NormalTag extends Tag {
@@ -333,178 +371,6 @@ class MetaTag extends Tag {
   }
   class_string() {
     return "awoo-tag-meta-tag";
-  }
-}
-unsafeWindow["NormalTag"] = NormalTag;
-unsafeWindow["MetaTag"] = MetaTag;const logger$5 = new Logger("TagList");
-const RESOLVE_DELAY = 500;
-class TagList {
-  constructor() {
-    this._state = Alpine.reactive({});
-    this._pending = Alpine.reactive({});
-    setInterval(async () => {
-      const tags = Object.values(this._pending);
-      if (tags.length === 0) {
-        return;
-      }
-      const res = await this._resolve_pending(tags);
-      const remaining_tags = {};
-      tags.forEach(tag => remaining_tags[tag.unique_name()] = tag);
-
-      // FIXME: This is inefficient, but batch() seems to break it somehow
-      res.forEach(tag => {
-        /* Got removed in the meantime
-         * This is slightly race-condition-y but not critical so it's fine
-         **/
-        if (this._has_pending(tag)) {
-          this._remove_pending(tag);
-          this._store_tag(tag);
-        }
-        delete remaining_tags[tag.unique_name()];
-      });
-
-      /* Not found */
-      Object.values(remaining_tags).forEach(tag => {
-        tag.is_new = true;
-        this._remove_pending(tag);
-        this._store_tag(tag);
-      });
-    }, RESOLVE_DELAY);
-  }
-  apply_tag(tag) {
-    tag = Tag.parse_tag(tag);
-
-    /* Metatags are handled separately */
-    if (tag instanceof MetaTag) {
-      switch (tag.unique_name()) {
-        case "parent":
-          {
-            if (!tag.is_add) {
-              /* Parent is being removed */
-              this._remove_tag(tag);
-              return;
-            }
-            break;
-          }
-      }
-
-      /* Store as normal */
-      this._store_tag(tag);
-      return;
-    }
-
-    /* Move to pending if already present */
-    if (this._has_tag(tag)) {
-      this._remove_tag(tag);
-    }
-    if (tag.is_add) {
-      /* Potentially overwrite existing pending tags */
-      this._store_pending(tag);
-    }
-  }
-  apply_tags(tags) {
-    tags.map(t => this.apply_tag(t));
-  }
-  remove_tag(tag) {
-    tag = Tag.parse_tag(tag);
-    this._remove_tag(tag);
-    this._remove_pending(tag);
-  }
-  remove_tags(tags) {
-    tags.map(t => this.remove_tag(t));
-  }
-  _has_tag(tag) {
-    return Object.prototype.hasOwnProperty.call(this._state, tag.unique_name());
-  }
-  _has_pending(tag) {
-    return Object.prototype.hasOwnProperty.call(this._pending, tag.unique_name());
-  }
-  _store_tag(tag) {
-    this._state[tag.unique_name()] = tag;
-  }
-  _store_pending(tag) {
-    this._pending[tag.unique_name()] = tag;
-  }
-  _remove_tag(tag) {
-    delete this._state[tag.unique_name()];
-  }
-  _remove_pending(tag) {
-    delete this._pending[tag.unique_name()];
-  }
-  get length() {
-    return Object.keys(this._state).length + Object.keys(this._pending).length;
-  }
-  get tags() {
-    return [...Object.values(this._state), ...Object.values(this._pending)];
-  }
-  get tag_string() {
-    return this.tags.map(t => t.tag_string()).join(" ");
-  }
-  get tag_names() {
-    return this.tags.map(t => t.tag_string());
-  }
-  filter(cond) {
-    return this.tags.filter(cond);
-  }
-  has(cond) {
-    for (const tag of this.tags) {
-      if (cond(tag)) {
-        return true;
-      }
-    }
-    return false;
-  }
-  contains(tag) {
-    tag = Tag.parse_tag(tag);
-    return this._has_tag(tag) || this._has_pending(tag);
-  }
-  get(tag) {
-    return this._state[tag] || this._pending[tag];
-  }
-  count_for_category(category) {
-    let count = 0;
-    for (const tag of this.tags) {
-      if (tag instanceof NormalTag && tag.category === category) {
-        count += 1;
-      }
-    }
-    return count;
-  }
-  clear() {
-    for (const tag of this.tags) {
-      this._remove_tag(tag);
-    }
-  }
-  async _resolve_pending(tags) {
-    const PAGE_SIZE = 1000;
-    if (tags.length > 1000) {
-      throw new Error(`Exceeding page size: ${tags.length} > ${PAGE_SIZE}`);
-    }
-    if (tags.length === 0) {
-      return [];
-    }
-    logger$5.debug("Requesting", tags.map(t => t.display_name()));
-    const request_data = {
-      limit: PAGE_SIZE,
-      search: {
-        name: tags.map(t => t.unique_name()),
-        hide_empty: true
-      },
-      only: "id,name,is_deprecated,category",
-      _method: "get"
-    };
-    logger$5.debug("POST /tags.json", request_data);
-    const res = await $.ajax(`/tags.json`, {
-      method: "POST",
-      dataType: "json",
-      data: request_data
-    });
-
-    // TODO: ensure tags are still in the list before adding them back
-
-    const add_map = {};
-    tags.forEach(tag => add_map[tag.unique_name()] = tag.is_add);
-    return res.map(data => new NormalTag(data.name, CATEGORY_TO_NAME[data.category.toString()], data.is_deprecated, false, add_map[data.name]));
   }
 }const DEFAULT_REPLACEMENTS = [{
   type: "regex",
@@ -726,21 +592,355 @@ class Autocorrect {
     }
     return [tag, false];
   }
-}const logger$4 = new Logger("BetterTagBox");
-const EDIT_ICON = () => awoo_jsx_hm("svg", {
+}function mount(vnode) {
+  if ((vnode == null ? void 0 : vnode.vtype) === 1) {
+    const {
+      type,
+      props
+    } = vnode;
+    if (type === "template") {
+      /* Special handling for template so children are handled correctly */
+      const child = props.children;
+      props.children = undefined;
+      const mounted = VM.hm("template", props, null);
+      mounted.innerHTML = child.outerHTML;
+      return mounted;
+    }
+  }
+  return VM.mountDom(vnode);
+}class ErrorList extends HTMLElement {
+  constructor(btb) {
+    super();
+    this._initialized = false;
+    this._btb = btb;
+  }
+  connectedCallback() {
+    if (this._initialized) {
+      return;
+    }
+    this._initialized = true;
+    this._list = mount(VM.h("ul", null));
+    this.appendChild(mount(VM.h("div", {
+      id: "awoo-error-list",
+      class: "p-2 h-fit space-y-1 card"
+    }, this._list)));
+  }
+  clear() {
+    $(this._list).children().remove();
+  }
+  add(msg) {
+    this._list.appendChild(mount(VM.h("li", {
+      class: "awoo-tag-error"
+    }, msg)));
+  }
+  get length() {
+    return this._list.children.length;
+  }
+}
+customElements.define("btb-error-list", ErrorList);mount(VM.h("svg", {
+  class: "icon svg-icon animate-spin",
+  viewBox: "0 0 512 512"
+}, VM.h("path", {
+  fill: "currentColor",
+  d: "M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"
+})));
+mount(VM.h("svg", {
+  class: "icon svg-icon",
+  viewBox: "0 0 512 512"
+}, VM.h("path", {
+  fill: "currentColor",
+  xmlns: "http://www.w3.org/2000/svg",
+  d: "M495.9 166.6c3.2 8.7 .5 18.4-6.4 24.6l-43.3 39.4c1.1 8.3 1.7 16.8 1.7 25.4s-.6 17.1-1.7 25.4l43.3 39.4c6.9 6.2 9.6 15.9 6.4 24.6c-4.4 11.9-9.7 23.3-15.8 34.3l-4.7 8.1c-6.6 11-14 21.4-22.1 31.2c-5.9 7.2-15.7 9.6-24.5 6.8l-55.7-17.7c-13.4 10.3-28.2 18.9-44 25.4l-12.5 57.1c-2 9.1-9 16.3-18.2 17.8c-13.8 2.3-28 3.5-42.5 3.5s-28.7-1.2-42.5-3.5c-9.2-1.5-16.2-8.7-18.2-17.8l-12.5-57.1c-15.8-6.5-30.6-15.1-44-25.4L83.1 425.9c-8.8 2.8-18.6 .3-24.5-6.8c-8.1-9.8-15.5-20.2-22.1-31.2l-4.7-8.1c-6.1-11-11.4-22.4-15.8-34.3c-3.2-8.7-.5-18.4 6.4-24.6l43.3-39.4C64.6 273.1 64 264.6 64 256s.6-17.1 1.7-25.4L22.4 191.2c-6.9-6.2-9.6-15.9-6.4-24.6c4.4-11.9 9.7-23.3 15.8-34.3l4.7-8.1c6.6-11 14-21.4 22.1-31.2c5.9-7.2 15.7-9.6 24.5-6.8l55.7 17.7c13.4-10.3 28.2-18.9 44-25.4l12.5-57.1c2-9.1 9-16.3 18.2-17.8C227.3 1.2 241.5 0 256 0s28.7 1.2 42.5 3.5c9.2 1.5 16.2 8.7 18.2 17.8l12.5 57.1c15.8 6.5 30.6 15.1 44 25.4l55.7-17.7c8.8-2.8 18.6-.3 24.5 6.8c8.1 9.8 15.5 20.2 22.1 31.2l4.7 8.1c6.1 11 11.4 22.4 15.8 34.3zM256 336a80 80 0 1 0 0-160 80 80 0 1 0 0 160z"
+})));
+const EDIT = mount(VM.h("svg", {
   xmlns: "http://www.w3.org/2000/svg",
   viewBox: "0 0 512 512",
   class: "icon svg-icon"
-}, awoo_jsx_hm("path", {
+}, VM.h("path", {
   d: "M441 58.9L453.1 71c9.4 9.4 9.4 24.6 0 33.9L424 134.1 377.9 88 407 58.9c9.4-9.4 24.6-9.4 33.9 0zM209.8 256.2L344 121.9 390.1 168 255.8 302.2c-2.9 2.9-6.5 5-10.4 6.1l-58.5 16.7 16.7-58.5c1.1-3.9 3.2-7.5 6.1-10.4zM373.1 25L175.8 222.2c-8.7 8.7-15 19.4-18.3 31.1l-28.6 100c-2.4 8.4-.1 17.4 6.1 23.6s15.2 8.5 23.6 6.1l100-28.6c11.8-3.4 22.5-9.7 31.1-18.3L487 138.9c28.1-28.1 28.1-73.7 0-101.8L474.9 25C446.8-3.1 401.2-3.1 373.1 25zM88 64C39.4 64 0 103.4 0 152L0 424c0 48.6 39.4 88 88 88l272 0c48.6 0 88-39.4 88-88l0-112c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 112c0 22.1-17.9 40-40 40L88 464c-22.1 0-40-17.9-40-40l0-272c0-22.1 17.9-40 40-40l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L88 64z"
-})).cloneNode(true);
-const DELETE_ICON = () => awoo_jsx_hm("svg", {
+})));
+const DELETE = mount(VM.h("svg", {
   xmlns: "http://www.w3.org/2000/svg",
   viewBox: "0 0 384 512",
   class: "icon svg-icon"
-}, awoo_jsx_hm("path", {
+}, VM.h("path", {
   d: "M342.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192 210.7 86.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L146.7 256 41.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3 297.4 406.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.3 256 342.6 150.6z"
-})).cloneNode(true);
+})));const logger$5 = new Logger("TagList");
+const RESOLVE_DELAY = 500;
+class TagList extends HTMLElement {
+  constructor(btb) {
+    super();
+    this._initialized = false;
+    this._list_elements = new Map();
+    this._tags = {};
+    this._btb = btb;
+  }
+  connectedCallback() {
+    if (this._initialized) {
+      return;
+    }
+    this._initialized = true;
+    const list_container = mount(VM.h("div", {
+      id: "awoo-tag-list",
+      class: "p-2 h-fit space-y-1 card"
+    }));
+    for (const segment of DISPLAY_ORDER) {
+      const el = mount(VM.h("ul", {
+        "data-tag-type": segment
+      }));
+      this._list_elements.set(segment, el);
+      list_container.appendChild(el);
+    }
+    this.appendChild(list_container);
+    setInterval(this._resolve_pending.bind(this), RESOLVE_DELAY);
+  }
+  get tag_string() {
+    return this.tag_names.join(" ");
+  }
+  set tag_string(value) {
+    logger$5.info("Set to", this.tag_string);
+    this.clear();
+    sanitize_tag_string(value).map(t => this.apply_tag(Tag.parse_tag(t)));
+  }
+  get tag_names() {
+    return Object.values(this._tags).map(t => t.tag_string());
+  }
+  get length() {
+    return Object.keys(this._tags).length;
+  }
+  get normal_tag_count() {
+    return Object.values(this._tags).reduce((i, tag) => tag instanceof NormalTag ? i + 1 : i, 0);
+  }
+  count_for_category(category) {
+    return this._list_elements.get(category).children.length;
+  }
+  apply_tag(tag) {
+    logger$5.info("Applying", tag);
+    tag = Tag.parse_tag(tag);
+
+    // Metatags are handled separately
+    if (tag instanceof MetaTag) {
+      switch (tag.unique_name()) {
+        case "parent":
+          {
+            if (!tag.is_add) {
+              // Parent is being removed
+              this.remove_tag(tag);
+              return;
+            }
+            break;
+          }
+      }
+
+      // Store as normal
+      this._store_tag(tag);
+      return;
+    }
+
+    // Move to pending if already present
+    //if (this._has_tag(tag)) {
+    //    this._remove_tag(tag);
+    //}
+
+    if (tag.is_add) {
+      // Potentially overwrite existing pending tags
+      this._store_tag(tag);
+    } else {
+      this.remove_tag(tag);
+    }
+  }
+  apply_tags(tag_string) {
+    sanitize_tag_string(tag_string).map(t => this.apply_tag(Tag.parse_tag(t)));
+  }
+  toggle_tag(tag) {
+    if (this.has_tag(tag)) {
+      this.remove_tag(tag);
+    } else {
+      this._store_tag(tag);
+    }
+  }
+  remove_tag(tag) {
+    delete this._tags[tag.unique_name()];
+    this._hide_tag(tag);
+    this._btb.tag_list_updated();
+  }
+  clear() {
+    this._tags = {};
+    this._list_elements.forEach(el => el.replaceChildren());
+  }
+  rebuild() {
+    // Re-parse everything from text
+    // This is technically dog slow, but we're only ever
+    // dealing with a few hundred tags at most so whatever
+    this.tag_string = this.tag_string;
+  }
+  _store_tag(tag) {
+    const had_tag = this.has_tag(tag);
+    this._tags[tag.unique_name()] = tag;
+    if (had_tag) {
+      logger$5.info("Updating to", this._make_list_element(tag));
+      this._update_tag(tag);
+    } else {
+      this._show_tag(tag);
+    }
+    this._btb.tag_list_updated();
+  }
+  has_tag(tag) {
+    if (tag instanceof Tag) {
+      return Object.prototype.hasOwnProperty.call(this._tags, tag.unique_name());
+    } else {
+      return this.has_unique_tag(tag);
+    }
+  }
+  has_unique_tag(tag) {
+    return Object.prototype.hasOwnProperty.call(this._tags, tag);
+  }
+  get_unique_tag(tag) {
+    return this._tags[tag];
+  }
+  _show_tag(tag) {
+    const sublist = tag instanceof NormalTag ? this._list_elements.get(tag.category) : this._list_elements.get("meta-meta");
+    if (sublist.children.length == 0) {
+      sublist.appendChild(this._make_list_element(tag));
+    } else {
+      // Find correct alphabetical position
+      for (const child of sublist.children) {
+        if ($(child).data("key") > tag.unique_name()) {
+          $(this._make_list_element(tag)).insertBefore(child);
+          return;
+        }
+      }
+      sublist.append(this._make_list_element(tag));
+    }
+  }
+  _make_list_element(tag) {
+    const res = mount(VM.h("li", {
+      class: "awoo-tag-list-tag"
+    }));
+    res.dataset.key = tag.unique_name();
+    res.dataset.isDeprecated = (tag instanceof NormalTag && tag.is_deprecated).toString();
+    if (tag instanceof NormalTag && tag.category === "unknown") {
+      res.dataset.status = "pending";
+    }
+    const link = mount(VM.h("a", {
+      target: "_blank",
+      href: `/posts?tags=${tag.search_string()}`
+    }, tag.display_name()));
+    if (tag instanceof MetaTag && tag.key === "rating") {
+      // Spacing, since these don't have edit icons
+      res.appendChild(mount(VM.h("span", null, "\xA0\xA0\xA0\xA0\xA0\xA0\xA0")));
+    } else {
+      const remove = mount(VM.h("a", {
+        href: "#"
+      }, DELETE.cloneNode(true)));
+      remove.addEventListener("click", e => {
+        e.preventDefault();
+        this.remove_tag(tag);
+      });
+      const edit = mount(VM.h("a", {
+        href: "#"
+      }, EDIT.cloneNode(true)));
+      edit.addEventListener("click", e => {
+        e.preventDefault();
+        this._edit_tag(tag);
+      });
+      res.append(remove, " ", edit, " ");
+      if (tag instanceof NormalTag) {
+        link.classList.add(`tag-type-${tag.category_id}`);
+      }
+    }
+    res.append(link);
+    return res;
+  }
+  _hide_tag(tag) {
+    $(this).find(`li[data-key="${tag.unique_name()}"]`).remove();
+  }
+  _update_tag(tag) {
+    $(this).find(`li[data-key="${tag.unique_name()}"]`).replaceWith(this._make_list_element(tag));
+  }
+  _edit_tag(tag) {
+    this.remove_tag(tag);
+    const value = tag.display_name();
+    const input = this._btb.tag_box.input;
+    input.value = value;
+    input.select();
+    input.setSelectionRange(value.length, value.length);
+    $(input).autocomplete("search", value);
+  }
+  async _resolve_pending() {
+    const tags = $("#awoo-tag-list .awoo-tag-list-tag[data-status='pending']").slice(0, 200);
+    if (tags.length === 0) {
+      return;
+    }
+    tags.attr("data-status", "processing");
+    const request = {
+      limit: 200,
+      search: {
+        name: tags.map((_, e) => e.dataset.key).get(),
+        hide_empty: true
+      },
+      only: "id,name,is_deprecated,category",
+      _method: "get"
+    };
+    logger$5.info("POST /tags.json", request);
+    const res = await $.ajax("/tags.json", {
+      method: "POST",
+      dataType: "json",
+      data: request
+    });
+    res.forEach(tag => {
+      Tag.register(tag.name, tag.category.toString(), tag.is_deprecated);
+    });
+    tags.attr("data-status", "checked");
+    if (res.length > 0) {
+      this.rebuild();
+    }
+  }
+}
+customElements.define("btb-tag-list", TagList);class TagBox extends HTMLElement {
+  constructor(btb) {
+    super();
+    this._initialized = false;
+    this._input = mount(VM.h("input", {
+      type: "text",
+      id: "awoo-tag-box"
+    }));
+    this._btb = btb;
+  }
+  connectedCallback() {
+    if (this._initialized) {
+      return;
+    }
+    this._initialized = true;
+    this.append(this._input);
+  }
+  get input() {
+    return this._input;
+  }
+  get text() {
+    return this._input.value;
+  }
+  set text(val) {
+    this._input.value = val;
+  }
+  text_reset() {
+    const res = this.text;
+    this.text = "";
+    return res;
+  }
+}
+TagBox.formAssociated = true;
+customElements.define("btb-tag-box", TagBox);class EditHistory {
+  constructor() {
+    this._history = [];
+  }
+  push(tag) {
+    this._history.push(tag);
+  }
+  pop() {
+    return this._history.pop();
+  }
+}const logger$4 = new Logger("BetterTagBox");
 function node_is_html(node) {
   return node.nodeType === Node.ELEMENT_NODE;
 }
@@ -748,32 +948,63 @@ const GIRL_CHARCOUNTERS = new Set(["1girl", "2girls", "3girls", "4girls", "5girl
 const BOY_CHARCOUNTERS = new Set(["1boy", "2boys", "3boys", "4boys", "5boys", "6+boys"]);
 const OTHER_CHARCOUNTERS = new Set(["1other", "2others", "3others", "4others", "5others", "6+others"]);
 const MUTUALLY_EXCLUSIVE = [[...GIRL_CHARCOUNTERS], [...BOY_CHARCOUNTERS], [...OTHER_CHARCOUNTERS], [["commentary_request", "partial_commentary"], ["commentary", "untranslatable_commentary"]], ["solo", [...GIRL_CHARCOUNTERS.difference(new Set(["1girl"]))]], ["solo", [...BOY_CHARCOUNTERS.difference(new Set(["1boy"]))]], ["solo", [...OTHER_CHARCOUNTERS.difference(new Set(["1other"]))]]];
-class BetterTagBox {
-  get tag_list_callbacks() {
-    const callback_builder = category => [category, t => t instanceof NormalTag && !t.is_deprecated && t.category === category];
-    const callbacks = [...NormalTagCategories.map(callback_builder), ["metatags", t => t instanceof MetaTag], ["deprecated", t => t instanceof NormalTag && t.is_deprecated], ["unknown", t => t instanceof NormalTag && t.category === "unknown"]];
-    return callbacks;
-  }
-  set tag_string(tags) {
-    this.tag_list.apply_tags(sanitize_tag_string(tags));
-  }
-  set tag_box(val) {
-    $("#awoo-tag-box").val(val);
+class BetterTagBox extends HTMLElement {
+  constructor(...args) {
+    super(...args);
+    this._initialized = false;
+    this._tag_box = new TagBox(this);
+    this._error_list = new ErrorList(this);
+    this._tag_list = new TagList(this);
+    this._history = new EditHistory();
   }
   get tag_box() {
-    return $("#awoo-tag-box").val().toString().toLocaleLowerCase().trim().replace(" ", "_");
+    return this._tag_box;
   }
-  constructor(el) {
-    this.tag_list = Alpine.reactive(new TagList());
-    this.notice = Alpine.reactive([]);
-    this.error_tags = Alpine.reactive(new Set());
-    this._history = [];
-    logger$4.info("Initializing on", el);
-    this.tag_list = new TagList();
-    $("#post_tag_string").css("display", "none");
-  }
-  init() {
+  connectedCallback() {
+    if (this._initialized) {
+      return;
+    }
+    this._initialized = true;
+    logger$4.info("Initializing on", this);
+    const copy_tags = mount(VM.h("a", {
+      href: "#"
+    }, "Copy tags"));
+    copy_tags.addEventListener("click", async e => {
+      e.preventDefault();
+      await navigator.clipboard.writeText(this._tag_list.tag_string);
+      Danbooru.Utility.notice("Tags copied");
+      $(copy_tags).trigger("blur");
+    });
+    const paste_tags = mount(VM.h("a", {
+      href: "#"
+    }, "Paste tags"));
+    paste_tags.addEventListener("click", async e => {
+      e.preventDefault();
+      this._tag_list.apply_tags(await navigator.clipboard.readText());
+      Danbooru.Utility.notice("Tags pasted");
+      $(copy_tags).trigger("blur");
+    });
+    const copy_controls = mount(VM.h("span", {
+      id: "awoo-copy-controls"
+    }, copy_tags, " | ", paste_tags));
+    this.append(this._tag_box, copy_controls, this._error_list, this._tag_list);
+    const override_check = mount(VM.h("input", {
+      class: "boolean optional toggle-switch",
+      type: "checkbox",
+      id: "awoo-override-check"
+    }));
+    $(override_check).on("input", this.tag_list_updated.bind(this));
+    $("#form input[type='submit']").after(mount(VM.h("div", {
+      class: "input inline-input inline-toggle-switch boolean !m-0",
+      id: "awoo-override-check-container"
+    }, override_check, VM.h("label", {
+      class: "boolean optional",
+      for: "awoo-override-check"
+    }, "Skip check"))));
     const _this = this;
+
+    // Configure autocomplete
+    // https://github.com/danbooru/danbooru/blob/7ee8d101c9e0831568f622f49d6941a8229ba0fc/app/javascript/src/javascripts/autocomplete.js#L18
     $.widget("ui.autocomplete", $.ui.autocomplete, {
       options: {
         delay: 0,
@@ -785,34 +1016,7 @@ class BetterTagBox {
         focus: () => false
       },
       _create: function () {
-        this.element.on("keydown.Autocomplete.tab", null, "tab", function (e) {
-          const input = $(this);
-          const instance = input.autocomplete("instance");
-          const menu = instance.menu.element;
-          _this.tag_box = "";
-
-          /* Not actually doing autocomplete */
-          if (!menu.is(":visible")) {
-            logger$4.info("Autocomplete not visible");
-            _this._try_add_tag(_this.tag_box);
-            e.preventDefault();
-            return;
-          }
-
-          /* Autocomplete is open but nothing in focus -> select first one */
-          if (menu.has(".ui-state-active").length === 0) {
-            const first = menu.find(".ui-menu-item").first();
-            const value = first.data("autocomplete-value");
-            const sanitize = s => s.toLowerCase().trim().replaceAll(" ", "_");
-            const original_query = sanitize(first.data("original-query"));
-            //const current_query = sanitize($("#awoo-tag-box").val() as string);
-
-            const is_negated = original_query[0] === "-";
-            input.autocomplete("close");
-            _this._try_add_tag((is_negated ? "-" : "") + value);
-          }
-          e.preventDefault();
-        });
+        this.element.on("keydown.Autocomplete.tab", null, "tab", _this._on_autocomplete_tab.bind(_this));
         this._super();
       },
       _renderItem: (list, item) => {
@@ -820,13 +1024,72 @@ class BetterTagBox {
         return list.append(item);
       }
     });
-    $(document).off("change.danbooru", ".related-tags input");
-    $(document).off("click.danbooru", ".related-tags .tag-list a");
+
+    // Re-implement autocomplete to have more control
+    $(this._tag_box.input).autocomplete({
+      select: (e, ui) => {
+        e.preventDefault();
+        const el = ui.item;
+        this._tag_box.text = (el.data("is-negated") ? "-" : "") + el.data("autocomplete-value");
+        //this._try_add_tag(this.tag_box);
+      },
+      source: async (req, res) => {
+        res(await this._autocomplete_source(req.term));
+      }
+    }).on("keydown", this._tag_box_keydown.bind(this));
+
+    // Disable old autocomplete
+    try {
+      $("#post_tag_string").removeAttr("data-autocomplete").off("selectionchange").autocomplete("destroy");
+    } catch (_unused) {
+      /* May throw since autocomplete may not be initialized yet, just ignore */
+    }
+    $("#post_tag_string").data("uiAutocomplete", {
+      close: () => {}
+    });
+
+    // Some UI tweaks for coherency
+    $("label[for='post_tag_string']").attr("for", "awoo-tag-box");
+    $("#post_tag_string, #post_tag_string + .hint").css("display", "none");
+    $("#post_tag_string").on("change", e => {
+      this._tag_list.tag_string = e.target.value;
+    });
+    $(document).off("change.danbooru", ".related-tags input").on("change.danbooru", ".related-tags input", e => this._toggle_tag(e.originalEvent)).off("click.danbooru", ".related-tags .tag-list a");
     Danbooru.RelatedTag.update_selected = _ => this._update_selected_tags();
     Danbooru.RelatedTag.toggle_tag = e => this._toggle_tag(e);
 
+    // Update checked tags once they're loaded
+    new MutationObserver((_, observer) => {
+      if ($("#related-tags-container li a[data-tag-name]").length > 0) {
+        this._update_selected_tags();
+        $("#related-tags-container li a[data-tag-name]").each((_, el) => {
+          const tag = el.dataset.tagName;
+          const type = el.className.match(/tag-type-(\d)/)[1];
+
+          // Don't preregister metatags (they sometimes appear)
+
+          if (!tag.includes(":") || !MetaTagCategories.includes(tag.split(":")[0])) {
+            Tag.register(tag, type, false);
+          }
+        });
+        this._tag_list.rebuild();
+
+        // observer.disconnect();
+      }
+    }).observe($("#related-tags-container")[0], {
+      childList: true
+    });
+
+    // Re-trigger if it's already loaded (probably the case)
+    if ($(".related-tags").length > 0) {
+      $(document).trigger("danbooru:show-related-tags");
+    }
+
     /* Just intercept all related tags clicks, this results in more consistent behavior */
     $("#related-tags-container").on("click", "a[data-tag-name]", e => this._toggle_tag(e));
+
+    // Parse special metatags we need to work properly
+
     const initial_tags = sanitize_tag_string($("#post_tag_string").val() || "");
     const initial_parent = $("#post_parent_id").val();
     if (initial_parent) {
@@ -837,64 +1100,30 @@ class BetterTagBox {
       initial_tags.push(`rating:${initial_rating}`);
     }
 
-    /* Make the source's arttag always an arttag, even if it doesnt exist yet */
-    this.tag_string = initial_tags.map(tag => {
-      if (tag === $(".source-data-content a.tag-type-1").text()) {
-        return `artist:${tag}`;
-      }
-      return tag;
-    }).join(" ");
-    Alpine.effect(() => {
-      this._tag_list_updated();
-    });
+    // TODO
+    // Initial pools, favgroups
 
-    /* Re-implement autocomplete to have more control */
-    $("#awoo-tag-box").autocomplete({
-      select: (e, ui) => {
-        const el = ui.item;
-        $("#awoo-tag-box").val((el.data("is-negated") ? "-" : "") + el.data("autocomplete-value"));
-        this._try_add_tag(this.tag_box);
-        e.preventDefault();
-      },
-      source: async (req, res) => {
-        res(await this._autocomplete_source(req.term));
-      }
-    });
-    try {
-      $("#post_tag_string").removeAttr("data-autocomplete").off("selectionchange").autocomplete("destroy");
-    } catch (_unused) {
-      /* May throw since autocomplete may not be initialized yet, just ignore */
-    }
-    $("#post_tag_string").data("uiAutocomplete", {
-      close: () => {}
-    });
-    $("label[for='post_tag_string']").attr("for", "awoo-tag-box");
-    $(".post_tag_string .hint").css("display", "none");
+    // External inputs that should be reflected in the tag list
     $("#post_parent_id").on("input", e => {
-      this._try_add_tag(`parent:${$(e.target).val()}`);
-      this._tag_list_updated();
+      this._apply_tag(`parent:${$(e.target).val()}`);
     });
     $("#form input[name='post[rating]']").on("click", e => {
-      this._try_add_tag(`rating:${$(e.target).val()}`);
+      this._apply_tag(`rating:${$(e.target).val()}`);
     });
-    $("#post_tag_string").on("input.danbooru", e => {
-      /* Replace tags by a different value */
-      //this.tag_list.clear();
-      this.tag_string = $(e.target).val();
-    });
-    $("#form input[type='submit']").after(awoo_jsx_hm("div", {
-      class: "input inline-input inline-toggle-switch boolean !m-0",
-      id: "awoo-override-check-container"
-    }, awoo_jsx_hm("input", {
-      class: "boolean optional toggle-switch",
-      type: "checkbox",
-      id: "awoo-override-check",
-      "x-on:change": "tagbox._tag_list_updated()"
-    }), awoo_jsx_hm("label", {
-      class: "boolean optional",
-      for: "awoo-override-check"
-    }, "Skip check")));
-    $(document).one("danbooru:show-related-tags", _ => this._update_selected_tags());
+
+    /* Make the source's arttag always an arttag, even if it doesnt exist yet */
+    initial_tags.map(tag => {
+      if (tag === $(".source-data-content a.tag-type-1").text()) {
+        if (Tag.registered(tag) && Tag.safe_recall(tag).category === "artist") {
+          return tag;
+        } else {
+          return `artist:${tag}`;
+        }
+      }
+      return tag;
+    }).forEach(tag => this._apply_tag(tag));
+
+    //
     switch (PageManager.current_page()) {
       case Page.UploadSingle:
         {
@@ -903,7 +1132,7 @@ class BetterTagBox {
           /* Non-web sources don't have source data */
           if ($(".source-data").length > 0) {
             new MutationObserver(_ => {
-              Alpine.nextTick(() => this._commentary_changed());
+              this._commentary_changed();
             }).observe($(".source-data")[0].parentElement, {
               childList: true
             });
@@ -925,7 +1154,61 @@ class BetterTagBox {
         }
     }
   }
-  _try_add_tag(tag) {
+  _on_autocomplete_tab(e) {
+    // TODO: only allow removal of deprecated tags, not addition
+    e.preventDefault();
+    const input = $(this._tag_box.input);
+    const instance = input.autocomplete("instance");
+    const menu = instance.menu.element;
+
+    /* Not actually doing autocomplete */
+    if (!menu.is(":visible")) {
+      logger$4.info("Autocomplete not visible");
+
+      // So just add the current tag string
+      this._apply_tag(this._tag_box.text_reset(), true);
+      return;
+    }
+
+    /* Autocomplete is open but nothing in focus -> select first one */
+    if (menu.has(".ui-state-active").length === 0) {
+      const first = menu.find(".ui-menu-item").first();
+      const value = first.data("autocomplete-value");
+      const sanitize = s => s.toLowerCase().trim().replaceAll(" ", "_");
+      const original_query = sanitize(first.data("original-query"));
+      //const current_query = sanitize($("#awoo-tag-box").val() as string);
+
+      const is_negated = original_query[0] === "-";
+      input.autocomplete("close");
+      this._apply_tag((is_negated ? "-" : "") + value, true);
+      this._tag_box.text = "";
+    }
+  }
+  async _autocomplete_source(query) {
+    // TODO maybe we can cache this, it's for a single page anyway
+    const is_negated = query[0] === "-";
+    const param = $.param({
+      "search[query]": is_negated ? query.slice(1) : query,
+      "search[type]": "tag_query",
+      "limit": Danbooru.Autocomplete.MAX_RESULTS,
+      "version": Danbooru.Autocomplete.VERSION
+    });
+    const res = await fetch(`/autocomplete?${param}`, {
+      method: "GET",
+      mode: "same-origin"
+    });
+    const items = $(await res.text()).find("li").toArray().map(e => $(e));
+    items.forEach(e => {
+      e.data("original-query", query).data("is-negated", is_negated);
+
+      // Register everything since we're getting the data anyway
+      Tag.register(e.data("autocomplete-value"), e.data("autocomplete-category"), e.data("autocomplete-is-deprecated"));
+    });
+    return items;
+  }
+  _apply_tag(tag, add_to_history = false) {
+    var _this$parentElement;
+    logger$4.info(`Applying: "${tag}"`);
     if (!tag) {
       return;
     }
@@ -941,33 +1224,74 @@ class BetterTagBox {
     logger$4.info("Adding", tag, parsed);
     if (!parsed) {
       /* Can't parse it, what to do? */
-      $("#awoo-tag-box").parent().addClass("field_with_errors");
-      $("#awoo-tag-box").one("input", e => e.target.parentElement.classList.remove("field_with_errors"));
+      // this.parentElement?.classList.add("field_with_errors");
+
+      // $(this._tag_box.input).one("input", e => this.parentElement?.classList.remove("field_with_errors"));
       return;
     }
-    $("#awoo-tag-box").parent().removeClass("field_with_errors");
-    this.tag_list.apply_tag(parsed);
-
-    /* Only store tag addition in history */
-    if (parsed.is_add && !(parsed instanceof MetaTag && parsed.key === "rating")) {
-      this._history.push(parsed);
-      this._tag_list_updated();
+    (_this$parentElement = this.parentElement) == null || _this$parentElement.classList.remove("field_with_errors");
+    this._tag_list.apply_tag(parsed);
+    if (add_to_history) {
+      this._add_to_history(parsed);
+    }
+    // this.tag_list_updated();
+  }
+  _tag_box_keydown(e) {
+    switch (e.key) {
+      case "Enter":
+        this._apply_tag(this._tag_box.text_reset(), true);
+        if (e.ctrlKey) {
+          e.preventDefault();
+          $("#form input[type='submit']").trigger("click");
+          return;
+        }
+        break;
+      case " ":
+        e.preventDefault();
+        $(this._tag_box.input).autocomplete("close");
+        this._apply_tag(this._tag_box.text_reset(), true);
+        break;
+      case "ArrowLeft":
+      case "Backspace":
+        if (e.target.selectionStart === 0) {
+          e.preventDefault();
+          this._try_undo(e.key === "Backspace");
+        }
+        break;
     }
   }
-  _tag_list_updated() {
-    $("#post_tag_string").val(this.tag_list.tag_string).trigger("input.$");
+  _toggle_tag(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const tag = $(e.target).closest("li").find("a").data("tag-name");
+    logger$4.info("Toggling", tag);
+    this._tag_list.toggle_tag(Tag.parse_tag(tag));
+    // this.tag_list_updated();
+  }
+  _update_selected_tags() {
+    $(".related-tags li").each((_, el) => {
+      const li = $(el);
+      const tag_name = li.find("a[data-tag-name]").data("tag-name");
+      if (this._tag_list.has_tag(Tag.parse_tag(tag_name))) {
+        logger$4.debug("Selecting", li.find("a[data-tag-name]"));
+        li.addClass("selected").find("input").prop("checked", true);
+      } else {
+        li.removeClass("selected").find("input").prop("checked", false);
+      }
+    });
+  }
+  tag_list_updated() {
+    $("#post_tag_string").val(this._tag_list.tag_string).trigger("input.$");
     this._update_selected_tags();
 
-    // logger.info("New tag string:", this.tag_list.tag_string);
-
-    /* Apply tags that do things */
-    if (this.tag_list.contains("rating")) {
-      const tag = this.tag_list.get("rating");
+    // These do things
+    if (this._tag_list.has_unique_tag("rating")) {
+      const tag = this._tag_list.get_unique_tag("rating");
       const rating = tag.value[0];
       $(`#post_rating_${rating}`).prop("checked", true);
     }
-    if (this.tag_list.contains("parent")) {
-      const tag = this.tag_list.get("parent");
+    if (this._tag_list.has_unique_tag("parent")) {
+      const tag = this._tag_list.get_unique_tag("parent");
       if (tag.is_add) {
         $("#post_parent_id").val(tag.value);
       } else {
@@ -978,127 +1302,79 @@ class BetterTagBox {
         $("#post_parent_id").val("");
       }
     }
+
+    // Finalize update
     const submit_btn = $("#form input[type='submit']");
     const can_submit = $("#awoo-override-check").is(":checked") || this._can_submit();
     submit_btn.prop("disabled", !can_submit);
-    if (can_submit && submit_btn.attr("data-submit-queued") === "true") {
-      submit_btn.click();
-    } else {
-      submit_btn.removeAttr("data-submit-queued");
-    }
-  }
-  _edit_tag(tag) {
-    this.tag_list.remove_tag(tag);
-    const value = tag.display_name();
-    const tag_box = $("#awoo-tag-box");
-    tag_box.val(value);
-    tag_box.select();
-    tag_box[0].setSelectionRange(value.length, value.length);
-    tag_box.autocomplete("search", value);
-  }
-  _update_selected_tags() {
-    $(".related-tags li").each((_, el) => {
-      const li = $(el);
-      const tag_name = li.find("a[data-tag-name]").data("tag-name");
-      if (this.tag_list.has(t => t.unique_name() === tag_name)) {
-        logger$4.debug("Selecting", li.find("a[data-tag-name]"));
-        li.addClass("selected").find("input").prop("checked", true);
-      } else {
-        li.removeClass("selected").find("input").prop("checked", false);
-      }
-    });
-  }
-  _toggle_tag(e) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    const tag = $(e.target).closest("li").find("a").data("tag-name");
-    logger$4.info("Toggling", tag);
-    if (this.tag_list.contains(tag)) {
-      this.tag_list.remove_tag(tag);
-    } else {
-      this.tag_list.apply_tag(tag);
-    }
-    this._update_selected_tags();
   }
   _can_submit() {
-    let ret = true;
+    this._error_list.clear();
 
-    /* This is allowed apparently */
-    this.notice.length = 0;
-    this.error_tags.clear();
+    /// Some basics
+    if ($(".upload-pixel-perfect-duplicate-warning").length > 0) {
+      this._error_list.add("Pixel-perfect duplicate");
+    }
+    ///
 
     /// Has rating
+    // Tagging rating:g etc. checks the button so this checks for that too
     if ($("input[name='post[rating]']:checked").length === 0) {
-      ret = false;
-      this.notice.push("No rating");
+      this._error_list.add("No rating");
     }
     ///
 
     /// Has tags at all
-    if (this.tag_list.length === 0) {
-      ret = false;
-      this.notice.push("No tags");
+    if (this._tag_list.normal_tag_count === 0) {
+      this._error_list.add("No tags");
     }
     ///
 
-    /// Has deprecated, pending, unknown tags
-    const deprecated_tags = [];
-    const pending_tags = [];
-    const unknown_tags = [];
-    for (const tag of this.tag_list.tags.filter(t => t instanceof NormalTag)) {
-      if (tag.is_deprecated) {
-        deprecated_tags.push(tag);
-      } else if (tag.category === "unknown") {
-        if (tag.is_new) {
-          unknown_tags.push(tag);
-        } else {
-          pending_tags.push(tag);
-        }
-      }
+    const deprecated = $("#awoo-tag-list > ul:not([data-tag-type='unknown']) > li[data-is-deprecated='true']").map((_, e) => e.dataset.key).get();
+    if (deprecated.length > 0) {
+      this._error_list.add(`Deprecated: ${deprecated.join(", ")}`);
     }
-    ret && (ret = deprecated_tags.length === 0 && pending_tags.length === 0 && unknown_tags.length === 0);
-    if (deprecated_tags.length > 0) this.notice.push(`Deprecated: ${deprecated_tags.join(", ")}`);
-    // This would be annoying
-    // if (   pending_tags.length > 0) notice.push(`Pending: ${pending_tags.join(", ")}`);
-    if (unknown_tags.length > 0) this.notice.push(`Unknown: ${unknown_tags.join(", ")}`);
-    ///
+
+    // Unknown tags are never marked as deprecated, so no dupes here
+    const unknown = $("#awoo-tag-list > ul[data-tag-type='unknown'] > li").map((_, e) => e.dataset.key).get();
+    if (unknown.length > 0) {
+      this._error_list.add(`Unknown: ${unknown.join(", ")}`);
+    }
+
+    // A bit easier to manipulate
+    const tags = new Set(this._tag_list.tag_names);
 
     /// No artist tag if required
-    if (this.tag_list.count_for_category("artist") === 0) {
-      if (!this.tag_list.contains("artist_request") && !this.tag_list.contains("official_art")) {
-        this.notice.push("No artist");
-        ret = false;
+    if (this._tag_list.count_for_category("artist") === 0) {
+      if (!tags.has("artist_request") && !tags.has("official_art")) {
+        this._error_list.add("No artist");
       }
     }
     ///
 
     /// No copyright tags
-    if (this.tag_list.count_for_category("copyright") === 0 && !this.tag_list.contains("copyright_request")) {
-      this.notice.push("No copyright");
-      ret = false;
+    if (this._tag_list.count_for_category("copyright") === 0 && !tags.has("copyright_request")) {
+      this._error_list.add("No copyright");
     }
     ///
 
-    /// No mutually exclusive tags
-    const tags = new Set(this.tag_list.tag_names);
+    /// No charcounters
+    const is_char_counter = t => GIRL_CHARCOUNTERS.has(t) || BOY_CHARCOUNTERS.has(t) || OTHER_CHARCOUNTERS.has(t);
+    if (!tags.has("no_humans") && [...tags].filter(is_char_counter).length === 0) {
+      this._error_list.add("No charcounters");
+    }
     for (const group of MUTUALLY_EXCLUSIVE) {
+
+      // Individual tags and groups of tags can be mutually exclusive
       const matches = [];
       for (const item of group) {
         if (typeof item === "string") {
-          for (const tag of tags) {
-            if (item === tag) {
-              matches.push(tag);
-              /* Tags are unique already */
-              break;
-            }
+          // A single tag
+          if (tags.has(item)) {
+            matches.push(item);
           }
         } else {
-          const submatches = [];
-          for (const tag of tags) {
-            if (item.includes(tag)) {
-              submatches.push(tag);
-            }
-          }
+          const submatches = [...tags].filter(t => item.includes(t));
           if (submatches.length > 0) {
             matches.push(submatches);
           }
@@ -1106,77 +1382,34 @@ class BetterTagBox {
       }
       if (matches.length > 1) {
         const flat_matches = matches.flat();
-        this.notice.push(`Conflicting tags: ${flat_matches.sort().join(", ")}`);
-        flat_matches.forEach(match => this.error_tags.add(match));
+        this._error_list.add(`Conflicting: ${flat_matches.sort().join(", ")}`);
       }
     }
 
-    ///
-
-    /// No charcounters
-    if (!tags.has("no_humans") && [...tags].filter(t => GIRL_CHARCOUNTERS.has(t) || BOY_CHARCOUNTERS.has(t) || OTHER_CHARCOUNTERS.has(t)).length === 0) {
-      ret = false;
-      this.notice.push("No charcounters");
-    }
-    ///
-
     /// No commentary tags despite being applicable
     if (!tags.has("commentary") && !tags.has("commentary_request") && !tags.has("untranslatable_commentary") && !tags.has("partial_commentary") && ($("#post_artist_commentary_original_title,#artist_commentary_original_title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description").val())) {
-      ret = false;
       const title = $("#post_artist_commentary_original_title,#artist_commentary_original_title").val();
       const body = $("#post_artist_commentary_original_description,#artist_commentary_original_description").val();
       const commentary = title + (title.length > 0 && body.length > 0 ? "<code>\\n</code>" : "") + body;
-      this.notice.push(`No commentary tags: "${commentary.slice(0, 10)}${commentary.length > 10 ? "..." : ""}"`);
+      this._error_list.add(`No commentary tags: "${commentary.slice(0, 10)}${commentary.length > 10 ? "..." : ""}"`);
     }
     if (($("#post_translated_commentary_title").val() || $("#post_translated_commentary_desc").val()) && !tags.has("commentary") && !tags.has("partial_commentary")) {
-      ret = false;
-      this.notice.push("No (partial) commentary tag");
+      this._error_list.add("No (partial) commentary tag");
     }
     ///
 
     /// Commentary despite there being none
     // TODO: Handle specific *_commentary tags
     if (!($("#post_artist_commentary_original_title,#artist_commentary_original_title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description").val()) && (tags.has("commentary") || tags.has("commentary_request") || tags.has("partial_commentary"))) {
-      ret = false;
       const which = [];
       if (tags.has("commentary")) which.push("commentary");
       if (tags.has("commentary_request")) which.push("commentary_request");
       if (tags.has("partial_commentary")) which.push("partial_commentary");
-      this.notice.push(`Unneeded commentary tags: ${which.join(", ")}`);
-      which.forEach(t => this.error_tags.add(t));
+      this._error_list.add(`Unneeded commentary tags: ${which.join(", ")}`);
     }
-    return ret;
-  }
-  _tag_box_keydown(e) {
-    switch (e.key) {
-      case "Enter":
-        this._try_add_tag(this.tag_box);
-        this.tag_box = "";
-        if (e.ctrlKey) {
-          e.preventDefault();
-          const submit_btn = $("#form input[type='submit']");
-          if (submit_btn.prop("disabled")) {
-            submit_btn.attr("data-submit-queued", "true");
-          } else {
-            submit_btn.click();
-          }
-          return;
-        }
-        break;
-      case " ":
-        e.preventDefault();
-        $("#awoo-tag-box").autocomplete("close");
-        this._try_add_tag(this.tag_box);
-        this.tag_box = "";
-        break;
-      case "ArrowLeft":
-      case "Backspace":
-        if (!this.tag_box && e.target.selectionStart === 0) {
-          e.preventDefault();
-          this._try_undo(e.key === "Backspace");
-        }
-        break;
-    }
+    ///
+
+    return this._error_list.length === 0;
   }
   async _commentary_changed() {
     const source_title = $("#post_artist_commentary_original_title").val();
@@ -1221,40 +1454,32 @@ class BetterTagBox {
     const commentary_tags = ["commentary", "untranslatable_commentary"];
     logger$4.info("Hashtag-only:", hashtag_only, source_title, source_description);
     if (hashtag_only) {
-      this.tag_list.apply_tags(commentary_tags);
+      commentary_tags.forEach(tag => this._apply_tag(tag));
     } else {
-      this.tag_list.remove_tags(commentary_tags);
+      commentary_tags.forEach(tag => this._tag_list.remove_tag(Tag.parse_tag(tag)));
     }
+  }
+  _add_to_history(tag) {
+    this._history.push(tag);
   }
   _try_undo(select) {
-    if (this._history.length === 0) {
+    const prev = this._history.pop();
+    if (!prev) {
       return;
     }
-    const last = this._history.pop();
-    this.tag_list.remove_tag(last);
-    $("#awoo-tag-box").val(last.display_name());
+
+    // Remove & edit
+    // Tag removals are "edited" as normal tags,
+    // so you can easily add them back
+    this._tag_list.remove_tag(prev);
+    this._tag_box.input.value = prev.display_name();
     if (select) {
-      $("#awoo-tag-box").select();
+      this._tag_box.input.select();
     }
   }
-  async _autocomplete_source(query) {
-    const is_negated = query[0] === "-";
-    const param = $.param({
-      "search[query]": is_negated ? query.slice(1) : query,
-      "search[type]": "tag_query",
-      "limit": Danbooru.Autocomplete.MAX_RESULTS,
-      "version": Danbooru.Autocomplete.VERSION
-    });
-    const res = await fetch(`/autocomplete?${param}`, {
-      method: "GET",
-      mode: "same-origin"
-    });
-    const items = $(await res.text()).find("li").toArray().map(e => $(e));
-    items.forEach(e => e.data("original-query", query).data("is-negated", is_negated));
-    return items;
-  }
 }
-unsafeWindow["BetterTagBox"] = BetterTagBox;
+BetterTagBox.formAssociated = true;
+customElements.define("better-tag-box", BetterTagBox);
 class BetterTagBoxFeature extends Feature {
   constructor() {
     super("BetterTagBox");
@@ -1262,69 +1487,13 @@ class BetterTagBoxFeature extends Feature {
   }
   enable() {
     logger$4.info("Enabling");
-    $("#post_tag_string").parent().addClass("flex flex-col gap-2").append(this._make_tag_box());
+    $("#post_tag_string").parent().addClass("flex flex-col gap-2").append(mount(VM.h("better-tag-box", {
+      class: "flex flex-col gap-2",
+      id: "awoo-tag-box"
+    })));
   }
   disable() {
     logger$4.info("Disabling");
-  }
-  _make_tag_box() {
-    return awoo_jsx_hm("span", {
-      "x-data": "{ tagbox: new BetterTagBox($el) }",
-      "x-init": "tagbox.init()",
-      class: "flex flex-col gap-2"
-    }, awoo_jsx_hm("input", {
-      type: "text",
-      id: "awoo-tag-box",
-      "x-on:keydown": "tagbox._tag_box_keydown.bind(tagbox)"
-    }), awoo_jsx_hm("span", {
-      id: "awoo-copy-controls"
-    }, awoo_jsx_hm("a", {
-      href: "javascript:void()",
-      "x-on:click": "$event.preventDefault(); await navigator.clipboard.writeText(tagbox.tag_list.tag_string); Danbooru.Utility.notice('Tags copied'); $($event.target).blur();"
-    }, "Copy tags"), " | ", awoo_jsx_hm("a", {
-      href: "javascript:void()",
-      "x-on:click": "$event.preventDefault(); tagbox.tag_string = await navigator.clipboard.readText(); Danbooru.Utility.notice('Tags pasted'); $($event.target).blur();"
-    }, "Paste tags")), awoo_jsx_hm("template", {
-      "x-if": "tagbox.notice.length > 0"
-    }, awoo_jsx_hm("div", {
-      id: "awoo-error-list",
-      class: "p-2 h-fit space-y-1 card"
-    }, awoo_jsx_hm("ul", null, awoo_jsx_hm("template", {
-      "x-for": "notice in tagbox.notice"
-    }, awoo_jsx_hm("li", {
-      class: "awoo-tag-error",
-      "x-html": "notice"
-    }))))), awoo_jsx_hm("div", {
-      id: "awoo-tag-list",
-      class: "p-2 h-fit space-y-1 card"
-    }, awoo_jsx_hm("ul", null, awoo_jsx_hm("template", {
-      "x-for": "[what, cb] in tagbox.tag_list_callbacks"
-    }, awoo_jsx_hm("span", null, awoo_jsx_hm("template", {
-      "x-for": "tag in tagbox.tag_list.filter(cb).sort()",
-      "x-bind:data-what": "what"
-    }, awoo_jsx_hm("li", {
-      class: "awoo-tag",
-      "x-bind:class": "{ 'awoo-tag-error': tagbox.error_tags.has(tag.tag_string()), [tag.class_string()]: true,  }",
-      "x-bind:data-tag-string": "tag.tag_string()",
-      "x-bind:data-tag-type": "tag?.category || 'unknown'"
-    }, awoo_jsx_hm("template", {
-      "x-if": "tag instanceof MetaTag && tag.key === 'rating'"
-    }, awoo_jsx_hm("span", null, "\xA0\xA0\xA0\xA0\xA0\xA0\xA0")), awoo_jsx_hm("template", {
-      "x-if": "!(tag instanceof MetaTag && tag.key === 'rating')"
-    }, awoo_jsx_hm("span", null, awoo_jsx_hm("a", {
-      href: "javascript:void()",
-      "x-bind:title": "'Remove \"' + tag.display_name() + '\"'",
-      "x-on:click": "$event.preventDefault(); tagbox.tag_list.remove_tag(tag);"
-    }, DELETE_ICON()), "\xA0", awoo_jsx_hm("a", {
-      href: "javascript:void()",
-      "x-bind:title": "'Edit \"' + tag.display_name() + '\"'",
-      "x-on:click": "$event.preventDefault(); tagbox._edit_tag(tag);"
-    }, EDIT_ICON()), "\xA0")), awoo_jsx_hm("a", {
-      target: "_blank",
-      "x-bind:class": "{ ['tag-type-' + tag.category_id]: (tag instanceof NormalTag && tag.is_add && tag.category !== 'unknown') }",
-      "x-bind:href": "'/posts?tags=' + tag.search_string()",
-      "x-text": "tag.display_name()"
-    }))))))));
   }
 }function notice(msg) {
   Danbooru.notice($("<span>").append(msg).html());
@@ -1365,7 +1534,7 @@ class OneUpFeature extends Feature {
         tags.push(`child:${data.post.dataset.id}`);
         break;
     }
-    $("#post_tag_string").val(tags.join(" ")).trigger("input");
+    $("#post_tag_string").val(tags.join(" ")).trigger("change");
 
     // TODO: fix
     // tags_field.scrollTop(tags_field[0].scrollHeight);
@@ -1373,52 +1542,52 @@ class OneUpFeature extends Feature {
     $(`#post_rating_${data.post.dataset.rating}`).click();
     $(".tab.source-tab")[0].click();
     if (was_translated) {
-      notice(awoo_jsx_hm(VM.Fragment, null, awoo_jsx_hm("span", null, " Tags copied. Please check the "), awoo_jsx_hm("a", {
+      notice(mount(VM.h(VM.Fragment, null, VM.h("span", null, " Tags copied. Please check the "), VM.h("a", {
         class: "tag-type-5",
         href: "/wiki_pages/commentary",
         target: "_blank"
-      }, "commentary"), awoo_jsx_hm("span", null, " and "), awoo_jsx_hm("a", {
+      }, "commentary"), VM.h("span", null, " and "), VM.h("a", {
         class: "tag-type-5",
         href: "/wiki_pages/translation_request",
         target: "_blank"
-      }, "translation"), awoo_jsx_hm("span", null, " tags.")));
+      }, "translation"), VM.h("span", null, " tags."))));
     } else {
-      notice(awoo_jsx_hm(VM.Fragment, null, awoo_jsx_hm("span", null, " Tags copied. Please check the "), awoo_jsx_hm("a", {
+      notice(mount(VM.h(VM.Fragment, null, VM.h("span", null, " Tags copied. Please check the "), VM.h("a", {
         class: "tag-type-5",
         href: "/wiki_pages/commentary",
         target: "_blank"
-      }, "commentary"), awoo_jsx_hm("span", null, " tags.")));
+      }, "commentary"), VM.h("span", null, " tags."))));
     }
   }
   process_elements() {
     for (const post of document.querySelectorAll(".similar-images-component article")) {
       const target = post.querySelector(":has(> div > .iqdb-similarity-score)");
-      target.appendChild(awoo_jsx_hm("div", null, "Make: ", awoo_jsx_hm("a", {
+      target.appendChild(mount(VM.h("div", null, "Make: ", VM.h("a", {
         class: "awoo-link",
         href: "#",
         onclick: this.copy_tags.bind(this, {
           post,
           mode: "parent"
         })
-      }, "parent"), awoo_jsx_hm("span", {
+      }, "parent"), VM.h("span", {
         class: "awoo-sep"
-      }, " | "), awoo_jsx_hm("a", {
+      }, " | "), VM.h("a", {
         class: "awoo-link",
         href: "#",
         onclick: this.copy_tags.bind(this, {
           post,
           mode: "another_child"
         })
-      }, "nth child"), awoo_jsx_hm("span", {
+      }, "nth child"), VM.h("span", {
         class: "awoo-sep"
-      }, " | "), awoo_jsx_hm("a", {
+      }, " | "), VM.h("a", {
         class: "awoo-link",
         href: "#",
         onclick: this.copy_tags.bind(this, {
           post,
           mode: "child"
         })
-      }, "child")));
+      }, "child"))));
     }
   }
   enable() {
@@ -1430,7 +1599,7 @@ class OneUpFeature extends Feature {
             for (const node of mutation.addedNodes) {
               if (node.className === "similar-images-component") {
                 this.process_elements();
-                observer.disconnect();
+                // observer.disconnect();
                 return;
               }
             }
@@ -1456,9 +1625,9 @@ const logger$2 = new Logger("Panzoom");
 class PanzoomFeature extends Feature {
   constructor() {
     super("panzoom");
-    this._panzoom = $(awoo_jsx_hm("div", {
+    this._panzoom = $(mount(VM.h("div", {
       class: "media-asset-panzoom"
-    }));
+    })));
     Options.register_feature("panzoom", this);
   }
   _fit() {
@@ -1472,7 +1641,7 @@ class PanzoomFeature extends Feature {
     this._container.css("image-rendering", this._zoom_level_value() > 1 ? "pixelated" : "auto");
   }
   _zoom_level_value() {
-    return this._image.width() * this._panzoom_instance.getTransform().scale / parseFloat(this._image.attr("width"));
+    return (this._image.width() || 0) * this._panzoom_instance.getTransform().scale / parseFloat(this._image.attr("width") || "0");
   }
   enable() {
     logger$2.info("Enabling");
@@ -1505,9 +1674,9 @@ class UITweaks extends Feature {
     Options.register_feature("UITweaks", this);
   }
   _feedback_direct_link() {
-    const make_link = id => awoo_jsx_hm("a", {
+    const make_link = id => mount(VM.h("a", {
       href: `/user_feedbacks/${id}`
-    }, "View");
+    }, "View"));
     const table = $("#user-feedbacks-table");
     table.find("th.control-column").text("Control");
     table.find("tbody > tr").each((_, el) => {
@@ -1537,9 +1706,9 @@ class UITweaks extends Feature {
   }
   async _view_count() {
     const views = await $.get(`https://isshiki.donmai.us/post_views/${$(document.body).data("post-id")}`);
-    $("#post-info-favorites").after(awoo_jsx_hm("li", {
+    $("#post-info-favorites").after(mount(VM.h("li", {
       id: "post-info-views"
-    }, `Views: ${views}`));
+    }, `Views: ${views}`)));
   }
   async _recent_tags() {
     /* Based on Nameless Contributor's userscript */
@@ -1571,11 +1740,11 @@ class UITweaks extends Feature {
     const container = $("#view-artist-link").parent();
     if (container.has("#view-wiki-link").length === 0) {
       const artist_name = new URLSearchParams($("#a-show > div.flex.items-center.gap-2 > a").attr("href").split("?")[1]).get("tags");
-      container.prepend(awoo_jsx_hm(VM.Fragment, null, awoo_jsx_hm("a", {
+      container.prepend(mount(VM.h(VM.Fragment, null, VM.h("a", {
         id: "view-wiki-link",
         href: `/wiki_pages/new?wiki_page[title]=${artist_name}`,
         target: "_blank"
-      }, "Create wiki"), awoo_jsx_hm("span", null, " | ")));
+      }, "Create wiki"), VM.h("span", null, " | "))));
     }
   }
   enable() {
@@ -1602,8 +1771,9 @@ class UITweaks extends Feature {
   disable() {
     logger$1.info("Disabling");
   }
-}unsafeWindow["awoo_jsx_hm"] = awoo_jsx_hm$1;
-unsafeWindow["VM"] = VM;
+}// unsafeWindow["awoo_jsx_hm"] = awoo_jsx_hm;
+// unsafeWindow["VM"] = VM;
+
 const feature_mapping = {
   [Page.UploadSingle]: [BetterTagBoxFeature, OneUpFeature, PanzoomFeature],
   [Page.UploadMultiple]: [],
@@ -1623,4 +1793,4 @@ if (features.length === 0) {
 const active_features = features.map(feature => new feature());
 if (active_features.length > 0) {
   GM_addStyle(css_248z$2);
-}})(Alpine);
+}})();

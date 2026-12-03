@@ -24,8 +24,9 @@ export default [
 			"no-fallthrough": "off",
 			"no-empty": "off",
 			"semi": "error",
+			"no-self-assign": [ "error", { props: false } ],
 			"@typescript-eslint/no-unused-vars": "off",
-			"@typescript-eslint/no-this-alias": "off"
+			"@typescript-eslint/no-this-alias": "off",
 		}
 	}
 ];
