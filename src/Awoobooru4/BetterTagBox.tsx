@@ -579,7 +579,7 @@ export class BetterTagBox extends HTMLElement {
             const title = $("#post_artist_commentary_original_title,#artist_commentary_original_title").val() as string;
             const body = $("#post_artist_commentary_original_description,#artist_commentary_original_description").val() as string;
 
-            const commentary = title + ((title.length > 0 && body.length > 0) ? "<code>\\n</code>" : "") + body;
+            const commentary = title + ((title.length > 0 && body.length > 0) ? "\\n" : "") + body;
 
             this._error_list.add(`No commentary tags: "${commentary.slice(0, 10)}${commentary.length > 10 ? "..." : ""}"`);
         }

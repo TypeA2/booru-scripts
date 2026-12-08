@@ -32,11 +32,11 @@ export class TagBox extends HTMLElement {
     }
 
     public get text(): string {
-        return this._input.value;
+        return this._input.value.trim();
     }
 
     public set text(val: string) {
-        this._input.value = val;
+        this._input.value = val.trim();
     }
 
     public text_reset(): string {
