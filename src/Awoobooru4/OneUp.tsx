@@ -33,10 +33,8 @@ const DO_NOT_COPY_LIST = [
 ];
 
 export default class OneUpFeature extends Feature {
-    constructor() {
-        super("OneUp");
-
-        Options.register_feature("oneup", this);
+    static {
+        this.register("OneUp", this);
     }
 
     private copy_tags(data: { post: HTMLElement, mode: "parent" | "another_child" | "child" }, e: MouseEvent): void {

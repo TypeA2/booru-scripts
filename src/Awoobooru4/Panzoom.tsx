@@ -15,10 +15,8 @@ import { mount } from "../utils/awoo-jsx";
 const logger = new Logger("Panzoom");
 
 export default class PanzoomFeature extends Feature {
-    public constructor() {
-        super("panzoom");
-
-        Options.register_feature("panzoom", this);
+    static {
+        this.register("Panzoom", this);
     }
 
     private _component!: JQuery<HTMLDivElement>;

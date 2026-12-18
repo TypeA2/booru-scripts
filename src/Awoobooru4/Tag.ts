@@ -166,8 +166,11 @@ export abstract class Tag {
         const is_add = tag[0] !== "-";
         const raw_tag = is_add ? tag : tag.slice(1);
 
+        /* Abbreviated tag, to be resolved later */
+        if (raw_tag[0] === "/") {
+            // return new AbbreviatedTag(raw_tag)
         /* If it's a valid tag prefix (sometimes normal tags contain a :) */
-        if (raw_tag.indexOf(":") > 1 && TagPrefixes.includes(raw_tag.split(":", 1)[0])) {
+        } else if (raw_tag.indexOf(":") > 1 && TagPrefixes.includes(raw_tag.split(":", 1)[0])) {
             const [prefix, name] = raw_tag.split(":", 2);
     
             if (prefix in PREFIX_TO_CATEGORY) {
@@ -216,18 +219,6 @@ export abstract class Tag {
                 
             return null;
         }
-
-        
-
-        /* If the tag is already present somewhere on the page we can now it's type */
-        //const el = $(`[data-tag-name="${raw_tag}"]`);
-        //if (el.length > 0) {
-        //    for (const cls of el[0].classList) {
-        //        if (cls.startsWith("tag-type-")) {
-        //            return new NormalTag(raw_tag, CATEGORY_TO_NAME[cls[9] as keyof typeof CATEGORY_TO_NAME], false, false, is_add);
-        //        }
-        //    }
-        //}
 
         const { category, deprecated } = Tag.safe_recall(raw_tag);
     
@@ -348,4 +339,9 @@ export class MetaTag extends Tag {
     public class_string(): string {
         return "awoo-tag-meta-tag";
     }
+}
+
+/* Abbreviated tag that is eventually resolved to a NormalTag */
+export class AbbreviatedTag extends NormalTag {
+    
 }

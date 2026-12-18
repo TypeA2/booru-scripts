@@ -3,7 +3,7 @@
 // @namespace   https://github.com/TypeA2/booru-scripts
 // @match       *://*.donmai.us/*
 // @match       *://cos.lycore.co/*
-// @version     4.2.4
+// @version     4.2.5
 // @author      TypeA2
 // @description Various utilities to make life easier
 // @require     https://cdn.jsdelivr.net/npm/@violentmonkey/dom@2
@@ -11,13 +11,14 @@
 // @downloadURL https://github.com/TypeA2/booru-scripts/raw/refs/heads/master/dist/Awoobooru4.user.js
 // @updateURL   https://github.com/TypeA2/booru-scripts/raw/refs/heads/master/dist/Awoobooru4.user.js
 // @run-at      document-end
+// @grant       GM.xmlHttpRequest
 // @grant       GM_addStyle
 // @grant       GM_getValue
 // @grant       GM_registerMenuCommand
 // @grant       GM_setValue
 // ==/UserScript==
 
-(function(){'use strict';var css_248z$2 = "#awoo-tag-box{width:100%}[data-autocomplete-is-deprecated=true]>div>a{color:var(--low-post-count-color)!important;text-decoration:line-through}#awoo-tag-list{max-width:100%}#awoo-tag-list>ul{margin-top:0}#awoo-tag-list svg.icon{fill:var(--link-color)}#awoo-tag-box>:has(>div.card>ul):not(:has(ul>li)){display:none}.awoo-tag{margin:1px}.awoo-tag a{fill:var(--link-color)}#awoo-error-list .awoo-tag-error{padding:.2em}#awoo-error-list .awoo-tag-error:not(:last-child){border-bottom:1px solid var(--form-input-border-color)}#awoo-error-list,#awoo-tag-list>ul>li.awoo-tag-error,#awoo-tag-list>ul>li[data-is-deprecated=true],#awoo-tag-list>ul[data-tag-type=unknown] li[data-status=checked]{background-color:var(--notice-error-background)!important}#awoo-copy-controls{display:block}#awoo-override-check-container{margin-bottom:0!important;margin-left:.5em}";class Logger {
+(function(){'use strict';var css_248z$2 = "#awoo-tag-box{width:100%}[data-autocomplete-is-deprecated=true]>div>a{color:var(--low-post-count-color)!important;text-decoration:line-through}#awoo-tag-list{max-width:100%}#awoo-tag-list>ul{margin-top:0}#awoo-tag-list svg.icon{fill:var(--link-color)}#awoo-tag-box>:has(>div.card>ul):not(:has(ul>li)){display:none}.awoo-tag{margin:1px}.awoo-tag a{fill:var(--link-color)}#awoo-error-list .awoo-tag-error{padding:.2em}#awoo-error-list .awoo-tag-error:not(:last-child){border-bottom:1px solid var(--form-input-border-color)}#awoo-error-list,#awoo-tag-list>ul>li.awoo-tag-error,#awoo-tag-list>ul>li[data-is-deprecated=true],#awoo-tag-list>ul[data-tag-type=unknown] li[data-status=checked]{background-color:var(--notice-error-background)!important}#awoo-copy-controls{display:block}#awoo-override-check-container{margin-bottom:0!important;margin-left:.5em}#awoo-commentary-dummy{display:none}";class Logger {
   log(func, ...args) {
     func.apply(null, [`[${this.instance_name}]`, ...args]);
   }
@@ -68,64 +69,158 @@ _PageManager = PageManager;
       break;
     }
   }
-})();class Feature {
-  get name() {
-    return this.class_name;
+})();function mount(vnode) {
+  if ((vnode == null ? void 0 : vnode.vtype) === 1) {
+    const {
+      type,
+      props
+    } = vnode;
+    if (type === "template") {
+      /* Special handling for template so children are handled correctly */
+      const child = props.children;
+      props.children = undefined;
+      const mounted = VM.hm("template", props, null);
+      mounted.innerHTML = child.outerHTML;
+      return mounted;
+    }
   }
-  constructor(name) {
-    this.class_name = name;
-  }
+  return VM.mountDom(vnode);
 }var _Options;
 const logger$6 = new Logger("Options");
 class Options {
   static get_value(key) {
-    return JSON.parse(localStorage.getItem(key));
+    return JSON.parse(localStorage.getItem(key) || "null");
   }
   static set_value(key, value) {
     localStorage.setItem(key, JSON.stringify(value));
   }
   static storage_change(e) {
+    var _e$key;
     /* Not for us */
-    if (!e.key.startsWith("awoo.")) {
+    if (!((_e$key = e.key) != null && _e$key.startsWith("awoo."))) {
       return;
     }
     const old_val = JSON.parse(e.oldValue);
     const new_val = JSON.parse(e.newValue);
-    if (e.key in this.features) {
+    const enabled_match = e.key.match(/awoo\.([a-zA-Z]+).enabled/);
+    if (enabled_match) {
       if (new_val === true && old_val !== true) {
-        this.features[e.key].enable();
+        var _this$features$enable;
+        (_this$features$enable = this.features[enabled_match[0]].instance) == null || _this$features$enable.enable();
       } else {
-        this.features[e.key].disable();
+        var _this$features$enable2;
+        (_this$features$enable2 = this.features[enabled_match[0]].instance) == null || _this$features$enable2.disable();
       }
     } else {
       logger$6.warn(`Ignoring update for ${e.key} (newValue: ${e.newValue})`);
     }
   }
-  static register_feature(path, instance) {
-    const key = "awoo." + path + ".enabled";
-    if (key in this.features) {
-      throw new Error(`Feature already registered: ${key}`);
+  static register_feature(type) {
+    if (type.name in this.features) {
+      throw new Error(`Feature already registered: ${type.name}`);
     }
-    this.features[key] = instance;
-    logger$6.info(`Registered feature ${instance.name}`);
-    switch (this.get_value(key)) {
-      case false:
-        return false;
-      case null:
-        this.set_value(key, true);
-      /* Default to enabled */
+    this.features[type.name] = {
+      feature: type,
+      instance: null
+    };
+    logger$6.info("Registered", type.name);
+  }
+  static enable(features) {
+    for (const feature of features) {
+      if (!(feature.name in this.features)) {
+        throw new Error(`Unregistered feature: ${feature.name}`);
+      }
 
-      /* fallthrough */
+      // It's derived, trust me bro
+      // @ts-expect-error It's not an abstract class here
+      const instance = new feature();
+      this.features[feature.name].instance = instance;
+      const key = `awoo.${feature.name}.enabled`;
+      switch (this.get_value(key)) {
+        // Previously disabled
+        case false:
+          break;
+        case null:
+          this.set_value(key, true);
+        /* Default to enabled */
 
-      case true:
-        instance.enable();
-        return true;
+        /* fallthrough */
+
+        case true:
+          instance.enable();
+          break;
+      }
     }
+  }
+  static _make_menu() {
+    const tabs = mount(VM.h("div", {
+      class: "tab-list thin-x-scrollbar"
+    }));
+    tabs.appendChild(this._make_tab("General", 0, "active-tab"));
+    const panels = mount(VM.h("div", {
+      class: "tab-panels"
+    }));
+    panels.appendChild(this._make_panel(0, "active-tab"));
+    Object.values(this.features).forEach((r, i) => {
+      tabs.appendChild(this._make_tab(r.feature.name, i + 1));
+      panels.appendChild(this._make_panel(i + 1));
+    });
+    const panel = mount(VM.h("div", {
+      class: "tab-panel-component horizontal-tab-panel",
+      "x-data": "{ active: 0 }"
+    }, tabs, panels));
+    return panel;
+  }
+  static _make_tab(title, idx, class_list = "") {
+    const res = mount(VM.h("a", {
+      class: `tab ${class_list}`,
+      href: "#"
+    }, title));
+    res.setAttribute("x-bind:class", `{ 'active-tab': active === ${idx} }`);
+    res.setAttribute("x-on:click.prevent", `active = ${idx}`);
+    return res;
+  }
+  static _make_panel(idx, class_list = "") {
+    const res = mount(VM.h("div", {
+      class: `tab-panel ${class_list}`
+    }, idx.toString()));
+    res.setAttribute("x-bind:class", `{ 'active-tab': active === ${idx} }`);
+    return res;
   }
 }
 _Options = Options;
 Options.features = {};
-window.addEventListener("storage", _Options.storage_change);/* https://github.com/danbooru/danbooru/blob/a9593dda98db89576278defc06eb20650faa784d/app/logical/tag_category.rb#L16 */
+Options._menu = null;
+(() => {
+  window.addEventListener("storage", _Options.storage_change);
+  const options_button = mount(VM.h("a", {
+    id: "awoobooru-options",
+    class: "py-1.5 px-3",
+    href: "#"
+  }, "Awoobooru"));
+  $(options_button).on("click", e => {
+    e.preventDefault();
+
+    // Persist menu state
+    if (!_Options._menu) {
+      _Options._menu = mount(_Options._make_menu());
+    }
+    Danbooru.Utility.dialog("Awoobooru settings", _Options._menu);
+  });
+
+  //$(options_button).insertBefore("#nav-more");
+})();class Feature {
+  get name() {
+    return Feature.class_name;
+  }
+  static get name() {
+    return this.class_name;
+  }
+  static register(name, type) {
+    type.class_name = name;
+    Options.register_feature(this);
+  }
+}/* https://github.com/danbooru/danbooru/blob/a9593dda98db89576278defc06eb20650faa784d/app/logical/tag_category.rb#L16 */
 const PREFIX_TO_CATEGORY = {
   gen: "general",
   general: "general",
@@ -226,8 +321,8 @@ class Tag {
     const is_add = tag[0] !== "-";
     const raw_tag = is_add ? tag : tag.slice(1);
 
-    /* If it's a valid tag prefix (sometimes normal tags contain a :) */
-    if (raw_tag.indexOf(":") > 1 && TagPrefixes.includes(raw_tag.split(":", 1)[0])) {
+    /* Abbreviated tag, to be resolved later */
+    if (raw_tag[0] === "/") ; else if (raw_tag.indexOf(":") > 1 && TagPrefixes.includes(raw_tag.split(":", 1)[0])) {
       const [prefix, name] = raw_tag.split(":", 2);
       if (prefix in PREFIX_TO_CATEGORY) {
         /* Tag with explicit category */
@@ -267,17 +362,6 @@ class Tag {
       }
       return null;
     }
-
-    /* If the tag is already present somewhere on the page we can now it's type */
-    //const el = $(`[data-tag-name="${raw_tag}"]`);
-    //if (el.length > 0) {
-    //    for (const cls of el[0].classList) {
-    //        if (cls.startsWith("tag-type-")) {
-    //            return new NormalTag(raw_tag, CATEGORY_TO_NAME[cls[9] as keyof typeof CATEGORY_TO_NAME], false, false, is_add);
-    //        }
-    //    }
-    //}
-
     const {
       category,
       deprecated
@@ -592,22 +676,6 @@ class Autocorrect {
     }
     return [tag, false];
   }
-}function mount(vnode) {
-  if ((vnode == null ? void 0 : vnode.vtype) === 1) {
-    const {
-      type,
-      props
-    } = vnode;
-    if (type === "template") {
-      /* Special handling for template so children are handled correctly */
-      const child = props.children;
-      props.children = undefined;
-      const mounted = VM.hm("template", props, null);
-      mounted.innerHTML = child.outerHTML;
-      return mounted;
-    }
-  }
-  return VM.mountDom(vnode);
 }class ErrorList extends HTMLElement {
   constructor(btb) {
     super();
@@ -918,10 +986,10 @@ customElements.define("btb-tag-list", TagList);class TagBox extends HTMLElement 
     return this._input;
   }
   get text() {
-    return this._input.value;
+    return this._input.value.trim();
   }
   set text(val) {
-    this._input.value = val;
+    this._input.value = val.trim();
   }
   text_reset() {
     const res = this.text;
@@ -940,7 +1008,8 @@ customElements.define("btb-tag-box", TagBox);class EditHistory {
   pop() {
     return this._history.pop();
   }
-}const logger$4 = new Logger("BetterTagBox");
+}var _BetterTagBoxFeature;
+const logger$4 = new Logger("BetterTagBox");
 function node_is_html(node) {
   return node.nodeType === Node.ELEMENT_NODE;
 }
@@ -960,7 +1029,7 @@ class BetterTagBox extends HTMLElement {
   get tag_box() {
     return this._tag_box;
   }
-  connectedCallback() {
+  async connectedCallback() {
     if (this._initialized) {
       return;
     }
@@ -1155,6 +1224,17 @@ class BetterTagBox extends HTMLElement {
             attributes: true,
             attributeFilter: ["style"]
           });
+
+          // Pre-fetch commentary, a SURELY TEMPORARY HACK
+          const commentary = await fetch(`/posts/${Danbooru.Utility.meta("post-id")}/artist_commentary.json?only=original_title,original_description`).then(r => r.json());
+          const dummy = mount(VM.h("span", {
+            id: "awoo-commentary-dummy"
+          }, VM.h("textarea", {
+            id: "awoo-commentary-title"
+          }, commentary.original_title), VM.h("textarea", {
+            id: "awoo-commentary-description"
+          }, commentary.original_description)));
+          $(document.body).append(dummy);
           break;
         }
     }
@@ -1401,10 +1481,10 @@ class BetterTagBox extends HTMLElement {
     }
 
     /// No commentary tags despite being applicable
-    if (!tags.has("commentary") && !tags.has("commentary_request") && !tags.has("untranslatable_commentary") && !tags.has("partial_commentary") && ($("#post_artist_commentary_original_title,#artist_commentary_original_title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description").val())) {
-      const title = $("#post_artist_commentary_original_title,#artist_commentary_original_title").val();
-      const body = $("#post_artist_commentary_original_description,#artist_commentary_original_description").val();
-      const commentary = title + (title.length > 0 && body.length > 0 ? "<code>\\n</code>" : "") + body;
+    if (!tags.has("commentary") && !tags.has("commentary_request") && !tags.has("untranslatable_commentary") && !tags.has("partial_commentary") && ($("#post_artist_commentary_original_title,#artist_commentary_original_title,#awoo-commentary-title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description,#awoo-commentary-description").val())) {
+      const title = $("#post_artist_commentary_original_title,#artist_commentary_original_title,#awoo-commentary-title").val();
+      const body = $("#post_artist_commentary_original_description,#artist_commentary_original_description,#awoo-commentary-description").val();
+      const commentary = title + (title.length > 0 && body.length > 0 ? "\\n" : "") + body;
       this._error_list.add(`No commentary tags: "${commentary.slice(0, 10)}${commentary.length > 10 ? "..." : ""}"`);
     }
     if (($("#post_translated_commentary_title").val() || $("#post_translated_commentary_desc").val()) && !tags.has("commentary") && !tags.has("partial_commentary")) {
@@ -1414,7 +1494,7 @@ class BetterTagBox extends HTMLElement {
 
     /// Commentary despite there being none
     // TODO: Handle specific *_commentary tags
-    if (!($("#post_artist_commentary_original_title,#artist_commentary_original_title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description").val()) && (tags.has("commentary") || tags.has("commentary_request") || tags.has("partial_commentary"))) {
+    if (!($("#post_artist_commentary_original_title,#artist_commentary_original_title,#awoo-commentary-title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description,#awoo-commentary-description").val()) && (tags.has("commentary") || tags.has("commentary_request") || tags.has("partial_commentary"))) {
       const which = [];
       if (tags.has("commentary")) which.push("commentary");
       if (tags.has("commentary_request")) which.push("commentary_request");
@@ -1497,10 +1577,6 @@ class BetterTagBox extends HTMLElement {
 BetterTagBox.formAssociated = true;
 customElements.define("better-tag-box", BetterTagBox);
 class BetterTagBoxFeature extends Feature {
-  constructor() {
-    super("BetterTagBox");
-    Options.register_feature("BetterTagBox", this);
-  }
   enable() {
     logger$4.info("Enabling");
     $("#post_tag_string").parent().addClass("flex flex-col gap-2").append(mount(VM.h("better-tag-box", {
@@ -1511,16 +1587,15 @@ class BetterTagBoxFeature extends Feature {
   disable() {
     logger$4.info("Disabling");
   }
-}function notice(msg) {
+}
+_BetterTagBoxFeature = BetterTagBoxFeature;
+_BetterTagBoxFeature.register("BetterTagBox", _BetterTagBoxFeature);function notice(msg) {
   Danbooru.notice($("<span>").append(msg).html());
-}const logger$3 = new Logger("OneUp");
+}var _OneUpFeature;
+const logger$3 = new Logger("OneUp");
 const DO_NOT_COPY_LIST = ["corrupted_twitter_file", "md5_mismatch", "resolution_mismatch", "bad_id", "bad_link", "bad_source", "resized", "resolution_mismatch", "source_larger", "source_smaller", "duplicate", "pixel-perfect_duplicate", /* Auto-added */
 "lowres", "highres", "absurdres", "incredibly_absurdres", "wide_image", "tall_image", "animated_gif", "animated_png", "flash", "video", "ugoira", "exif_rotation", "non-repeating_animation", "sound", "non-web_source"];
 class OneUpFeature extends Feature {
-  constructor() {
-    super("OneUp");
-    Options.register_feature("oneup", this);
-  }
   copy_tags(data, e) {
     console.log(data, e);
     e.preventDefault();
@@ -1632,19 +1707,22 @@ class OneUpFeature extends Feature {
   disable() {
     logger$3.info("Disabling");
   }
-}var css_248z$1 = ".media-asset-component{--maybe-max-height:calc(100vh - max(1rem, var(--header-visible-height)));--height:calc(max(var(--min-asset-height), var(--maybe-max-height)));max-height:var(--height)!important;min-height:var(--height)!important;overflow:hidden!important;position:sticky!important}.media-asset-component .media-asset-container{height:100%!important;width:100%!important}.media-asset-component .media-asset-zoom-level{cursor:pointer;pointer-events:all;z-index:1}.media-asset-component .media-asset-image{cursor:default;max-height:100%!important;max-width:100%!important}.media-asset-component .media-asset-panzoom{align-items:center;display:flex;flex:1;height:100%;justify-content:center;width:100%}.upload-image-container{overflow-x:hidden}";/**
+}
+_OneUpFeature = OneUpFeature;
+_OneUpFeature.register("OneUp", _OneUpFeature);var css_248z$1 = ".media-asset-component{--maybe-max-height:calc(100vh - max(1rem, var(--header-visible-height)));--height:calc(max(var(--min-asset-height), var(--maybe-max-height)));max-height:var(--height)!important;min-height:var(--height)!important;overflow:hidden!important;position:sticky!important}.media-asset-component .media-asset-container{height:100%!important;width:100%!important}.media-asset-component .media-asset-zoom-level{cursor:pointer;pointer-events:all;z-index:1}.media-asset-component .media-asset-image{cursor:default;max-height:100%!important;max-width:100%!important}.media-asset-component .media-asset-panzoom{align-items:center;display:flex;flex:1;height:100%;justify-content:center;width:100%}.upload-image-container{overflow-x:hidden}";var _PanzoomFeature;
+
+/**
  * Based on hdk5's panzoom:
  * https://github.com/hdk5/danbooru.user.js/blob/master/dist/mediaasset-panzoom.user.js
  */
 
 const logger$2 = new Logger("Panzoom");
 class PanzoomFeature extends Feature {
-  constructor() {
-    super("panzoom");
+  constructor(...args) {
+    super(...args);
     this._panzoom = $(mount(VM.h("div", {
       class: "media-asset-panzoom"
     })));
-    Options.register_feature("panzoom", this);
   }
   _fit() {
     this._panzoom_instance.zoomAbs(0, 0, 1);
@@ -1683,12 +1761,11 @@ class PanzoomFeature extends Feature {
   disable() {
     logger$2.info("Disabling");
   }
-}var css_248z = ".awoo-recently-added{background:var(--wiki-page-versions-diff-ins-background)}";const logger$1 = new Logger("UITweaks");
+}
+_PanzoomFeature = PanzoomFeature;
+_PanzoomFeature.register("Panzoom", _PanzoomFeature);var css_248z = ".awoo-recently-added{background:var(--wiki-page-versions-diff-ins-background)}";var _UITweaks;
+const logger$1 = new Logger("UITweaks");
 class UITweaks extends Feature {
-  constructor() {
-    super("UITweaks");
-    Options.register_feature("UITweaks", this);
-  }
   _feedback_direct_link() {
     const make_link = id => mount(VM.h("a", {
       href: `/user_feedbacks/${id}`
@@ -1721,7 +1798,10 @@ class UITweaks extends Feature {
     deleted.append(`(${(+deleted.find("a").text() / get_count("post-upload") * 100 || 0).toFixed(2)}% of uploads)`);
   }
   async _view_count() {
-    const views = await $.get(`https://isshiki.donmai.us/post_views/${$(document.body).data("post-id")}`);
+    const views = await GM.xmlHttpRequest({
+      method: "GET",
+      url: `https://isshiki.donmai.us/post_views/${$(document.body).data("post-id")}`
+    }).then(e => e.responseText);
     $("#post-info-favorites").after(mount(VM.h("li", {
       id: "post-info-views"
     }, `Views: ${views}`)));
@@ -1787,10 +1867,9 @@ class UITweaks extends Feature {
   disable() {
     logger$1.info("Disabling");
   }
-}// unsafeWindow["awoo_jsx_hm"] = awoo_jsx_hm;
-// unsafeWindow["VM"] = VM;
-
-const feature_mapping = {
+}
+_UITweaks = UITweaks;
+_UITweaks.register("UITweaks", _UITweaks);const feature_mapping = {
   [Page.UploadSingle]: [BetterTagBoxFeature, OneUpFeature, PanzoomFeature],
   [Page.UploadMultiple]: [],
   [Page.ViewPost]: [BetterTagBoxFeature, UITweaks],
@@ -1799,14 +1878,14 @@ const feature_mapping = {
   [Page.ViewUser]: [UITweaks],
   [Page.ViewArtist]: [UITweaks]
 };
-const logger = new Logger("Awoobooru3");
+const logger = new Logger("Awoobooru4");
 const features = feature_mapping[PageManager.current_page()];
 if (features.length === 0) {
   logger.info(`No features for ${Page[PageManager.current_page()]}`);
 } else {
   logger.info(`Initializing ${Page[PageManager.current_page()]} with ${features.length} feature${features.length === 1 ? "" : "s"}:`, features.map(f => f.name).join(", "));
 }
-const active_features = features.map(feature => new feature());
-if (active_features.length > 0) {
+if (features.length > 0) {
+  Options.enable(features);
   GM_addStyle(css_248z$2);
 }})();

@@ -2,8 +2,6 @@ import './meta.js?userscript-metadata';
 
 import globalCss from './style.scss';
 
-// import { awoo_jsx_hm } from '../utils/awoo-jsx';
-
 import Logger from '../utils/Logger';
 import { Page, PageManager } from './PageManager';
 import BetterTagBoxFeature from "./BetterTagBox";
@@ -11,21 +9,19 @@ import OneUpFeature from "./OneUp";
 import PanzoomFeature from "./Panzoom";
 import Feature from './Feature';
 import UITweaks from './UITweaks';
-
-// unsafeWindow["awoo_jsx_hm"] = awoo_jsx_hm;
-// unsafeWindow["VM"] = VM;
+import Options from './Options';
 
 const feature_mapping: { [key in Page]: (typeof Feature)[] } = {
-    [Page.UploadSingle]: [ BetterTagBoxFeature, OneUpFeature, PanzoomFeature ],
-    [Page.UploadMultiple]: [],
-    [Page.ViewPost]: [ BetterTagBoxFeature, UITweaks ],
-    [Page.ViewMediaAsset]: [ PanzoomFeature ],
-    [Page.UserFeedbacks]: [ UITweaks ],
-    [Page.ViewUser]: [ UITweaks ],
-    [Page.ViewArtist]: [ UITweaks ]
+    [Page.UploadSingle]:    [ BetterTagBoxFeature, OneUpFeature, PanzoomFeature ],
+    [Page.UploadMultiple]:  [],
+    [Page.ViewPost]:        [ BetterTagBoxFeature, UITweaks ],
+    [Page.ViewMediaAsset]:  [ PanzoomFeature ],
+    [Page.UserFeedbacks]:   [ UITweaks ],
+    [Page.ViewUser]:        [ UITweaks ],
+    [Page.ViewArtist]:      [ UITweaks ]
 } as const;
 
-const logger = new Logger("Awoobooru3");
+const logger = new Logger("Awoobooru4");
 
 const features = feature_mapping[PageManager.current_page()];
 
@@ -36,8 +32,7 @@ if (features.length === 0) {
         features.map(f => f.name).join(", "));
 }
 
-const active_features = features.map(feature => new (feature as unknown as { new() })());
-
-if (active_features.length > 0) {
+if (features.length > 0) {
+    Options.enable(features);
     GM_addStyle(globalCss);
 }

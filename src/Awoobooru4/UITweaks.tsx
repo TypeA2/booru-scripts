@@ -16,10 +16,8 @@ interface PostVersion {
 }
 
 export default class UITweaks extends Feature {
-    public constructor() {
-        super("UITweaks");
-
-        Options.register_feature("UITweaks", this);
+    static {
+        this.register("UITweaks", this);
     }
 
     private _feedback_direct_link(): void {
@@ -67,7 +65,11 @@ export default class UITweaks extends Feature {
     }
 
     private async _view_count(): Promise<void> {
-        const views = await $.get(`https://isshiki.donmai.us/post_views/${$(document.body).data("post-id")}`);
+        const views = await GM.xmlHttpRequest({
+            method: "GET",
+            url: `https://isshiki.donmai.us/post_views/${$(document.body).data("post-id")}`,
+        }).then(e => e.responseText);
+        
         $("#post-info-favorites").after(mount(<li id="post-info-views">{`Views: ${views}`}</li>));
     }
 

@@ -43,7 +43,7 @@ export class BetterTagBox extends HTMLElement {
 
     private _history = new EditHistory();
 
-    public connectedCallback() {
+    public async connectedCallback() {
         if (this._initialized) {
             return;
         }
@@ -262,6 +262,15 @@ export class BetterTagBox extends HTMLElement {
                         this._tag_box.input.focus();
                     }
                 }).observe($("#edit")[0], { attributes: true, attributeFilter: [ "style" ] });
+
+                // Pre-fetch commentary, a SURELY TEMPORARY HACK
+                const commentary = await fetch(`/posts/${Danbooru.Utility.meta("post-id")}/artist_commentary.json?only=original_title,original_description`).then(r => r.json());
+                const dummy = mount(<span id="awoo-commentary-dummy">
+                    <textarea id="awoo-commentary-title">{commentary.original_title}</textarea>
+                    <textarea id="awoo-commentary-description">{commentary.original_description}</textarea>
+                </span>);
+
+                $(document.body).append(dummy);
                 break;
             }
         }
@@ -574,10 +583,10 @@ export class BetterTagBox extends HTMLElement {
     
         /// No commentary tags despite being applicable
         if (!tags.has("commentary") && !tags.has("commentary_request") && !tags.has("untranslatable_commentary") && !tags.has("partial_commentary")
-            && ($("#post_artist_commentary_original_title,#artist_commentary_original_title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description").val())) {
+            && ($("#post_artist_commentary_original_title,#artist_commentary_original_title,#awoo-commentary-title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description,#awoo-commentary-description").val())) {
         
-            const title = $("#post_artist_commentary_original_title,#artist_commentary_original_title").val() as string;
-            const body = $("#post_artist_commentary_original_description,#artist_commentary_original_description").val() as string;
+            const title = $("#post_artist_commentary_original_title,#artist_commentary_original_title,#awoo-commentary-title").val() as string;
+            const body = $("#post_artist_commentary_original_description,#artist_commentary_original_description,#awoo-commentary-description").val() as string;
 
             const commentary = title + ((title.length > 0 && body.length > 0) ? "\\n" : "") + body;
 
@@ -593,7 +602,7 @@ export class BetterTagBox extends HTMLElement {
 
         /// Commentary despite there being none
         // TODO: Handle specific *_commentary tags
-        if (!($("#post_artist_commentary_original_title,#artist_commentary_original_title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description").val())
+        if (!($("#post_artist_commentary_original_title,#artist_commentary_original_title,#awoo-commentary-title").val() || $("#post_artist_commentary_original_description,#artist_commentary_original_description,#awoo-commentary-description").val())
             && (tags.has("commentary") || tags.has("commentary_request") || tags.has("partial_commentary"))) {
 
             const which: string[] = [];
@@ -700,10 +709,8 @@ export class BetterTagBox extends HTMLElement {
 customElements.define("better-tag-box", BetterTagBox);
 
 export default class BetterTagBoxFeature extends Feature {
-    public constructor() {
-        super("BetterTagBox");
-
-        Options.register_feature("BetterTagBox", this);
+    static {
+        this.register("BetterTagBox", this);
     }
 
     public enable() {
