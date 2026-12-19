@@ -9,8 +9,6 @@ declare namespace Danbooru {
         function notice(msg: string): void;
         function error(msg: string): void;
 
-        function dialog(title: string, html: HTMLElement): void;
-
         function delay(ms: number): Promise<void>;
     }
 
@@ -34,5 +32,16 @@ declare namespace Danbooru {
     declare namespace Autocomplete {
         declare const VERSION: number;
         declare const MAX_RESULTS: number;
+    }
+
+    declare class Dialog {
+        constructor(el: HTMLElement | JQuery<HTMLElement> | string);
+        
+        public open();
+        public close();
+
+        public get dialog(): HTMLDialogElement;
+
+        public static close(el: HTMLElement);
     }
 }

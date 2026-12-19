@@ -2,6 +2,7 @@ import './meta.js?userscript-metadata';
 
 import Logger from '../utils/Logger';
 import { mount } from '../utils/awoo-jsx';
+import { make_dialog } from '../utils/DanbooruUtils';
 
 const logger = new Logger("upload-stitch");
 
@@ -13,12 +14,20 @@ if (asset_count > 1) {
     add_toolbar();
 }
 
+interface Variant {
+    type: string;
+    url: string;
+    width: number;
+    height: number;
+    file_ext: string;
+}
+
 interface MediaAsset {
     id: number;
-    md5: string;
     file_ext: string;
     image_width: number;
     image_height: number;
+    variants: Variant[];
 }
 
 interface Upload {
@@ -44,12 +53,15 @@ async function do_stitch(e: JQuery.ClickEvent) {
 
     logger.info("Stitching", orientation);
 
-    const dialog = mount(<div>
-        <div id="stitch-dialog"></div>
-        <div id="stitch-preview"></div>
-    </div>);
+    const dialog = make_dialog(
+        "Stitching",
+        mount(<>
+            <div id="stitch-dialog"></div>
+            <div id="stitch-preview"></div>
+        </>)
+    );
 
-    Danbooru.Utility.dialog("Stitching", dialog);
+    dialog.open();
 
     const progress = (msg: string) => $("#stitch-dialog").append(`<p>${msg}</p>`);
     const progress_replace = (msg: string) => $("#stitch-dialog p:last-child").html(msg);
@@ -62,7 +74,7 @@ async function do_stitch(e: JQuery.ClickEvent) {
     const upload_id = $("#a-index .media-assets-container article:first-child").data("upload-id");
 
     progress(`Fetching upload ${upload_id}...`);
-    const data = await (await fetch(`/uploads/${upload_id}.json?only=id,source,media_asset_count,upload_media_assets[id,media_asset_id],media_assets[id,md5,file_ext,image_width,image_height]`)).json() as Upload;
+    const data = await (await fetch(`/uploads/${upload_id}.json?only=id,source,media_asset_count,upload_media_assets[id,media_asset_id],media_assets[id,file_ext,image_width,image_height,variants]`)).json() as Upload;
     
     {
         // Must sort by upload_media_asset ID since media assets can finish processing in any order
@@ -101,10 +113,7 @@ async function do_stitch(e: JQuery.ClickEvent) {
     const images: HTMLImageElement[] = [];
     
     for (let i = 0; i < data.media_asset_count; ++i) {
-        const b1 = data.media_assets[i].md5.substring(0, 2);
-        const b2 = data.media_assets[i].md5.substring(2, 4);
-
-        const url = `https://${cdn_host}/original/${b1}/${b2}/${data.media_assets[i].md5}.${data.media_assets[i].file_ext}`;
+        const url = data.media_assets[i].variants.find(v => v.type === "original")!.url;
 
         const img = new Image();
         img.crossOrigin = "anonymous";
@@ -184,8 +193,7 @@ async function do_stitch(e: JQuery.ClickEvent) {
             if (new_tab) {
                 window.open(url, "_blank")?.focus();
 
-                // @ts-expect-error jQuery UI's type definitions are borked and I don't want to fix it
-                $(dialog).dialog("destroy");
+                Danbooru.Dialog.close(dialog.dialog);
             } else {
                 window.location.href = url;
             }
