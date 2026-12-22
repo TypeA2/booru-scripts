@@ -4,7 +4,7 @@
 // @match       *://*.donmai.us/uploads/*/assets
 // @match       *://cos.lycore.co/uploads/*/assets
 // @match       *://donmai.moe/uploads/*/assets
-// @version     1.2.1
+// @version     1.2.2
 // @author      TypeA2
 // @description Easily stitch multi-image uploads
 // @require     https://cdn.jsdelivr.net/npm/@violentmonkey/dom@2
@@ -103,12 +103,11 @@ function make_dialog(title, body) {
   }, body), VM.h("div", {
     class: "dialog-resize-handle"
   })));
+  $(dialog).on("close", _ => {
+    dialog.remove();
+  });
   return new Danbooru.Dialog(dialog);
-}
-Danbooru.Dialog.prototype.close = function () {
-  Danbooru.Dialog.close(this.dialog);
-  this.dialog.remove();
-};const logger = new Logger("upload-stitch");
+}const logger = new Logger("upload-stitch");
 const asset_count = $(".media-assets-container > article").length;
 const square_sides = Math.sqrt(asset_count);
 const can_square = Number.isInteger(square_sides);

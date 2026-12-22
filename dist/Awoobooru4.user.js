@@ -3,7 +3,7 @@
 // @namespace   https://github.com/TypeA2/booru-scripts
 // @match       *://*.donmai.us/*
 // @match       *://cos.lycore.co/*
-// @version     4.2.6
+// @version     4.2.7
 // @author      TypeA2
 // @description Various utilities to make life easier
 // @require     https://cdn.jsdelivr.net/npm/@violentmonkey/dom@2
@@ -138,12 +138,11 @@ function make_dialog(title, body) {
   }, body), VM.h("div", {
     class: "dialog-resize-handle"
   })));
+  $(dialog).on("close", _ => {
+    dialog.remove();
+  });
   return new Danbooru.Dialog(dialog);
-}
-Danbooru.Dialog.prototype.close = function () {
-  Danbooru.Dialog.close(this.dialog);
-  this.dialog.remove();
-};var _Options;
+}var _Options;
 const logger$6 = new Logger("Options");
 class Options {
   static get_value(key) {
@@ -1168,16 +1167,7 @@ class BetterTagBox extends HTMLElement {
       }
     }).on("keydown", this._tag_box_keydown.bind(this));
 
-    // Disable old autocomplete
-    try {
-      $("#post_tag_string").removeAttr("data-autocomplete").off("selectionchange").autocomplete("destroy");
-    } catch (_unused) {
-      /* May throw since autocomplete may not be initialized yet, just ignore */
-    }
-    $("#post_tag_string").data("uiAutocomplete", {
-      close: () => {},
-      option: () => {}
-    });
+    //$("#post_tag_string").data("uiAutocomplete", { close: () => {}, option: () => {} });
 
     // Some UI tweaks for coherency
     $("label[for='post_tag_string']").attr("for", "awoo-tag-box");

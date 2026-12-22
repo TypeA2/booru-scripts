@@ -137,15 +137,15 @@ export class BetterTagBox extends HTMLElement {
         // Disable old autocomplete
         try {
             
-            $("#post_tag_string")
-                .removeAttr("data-autocomplete")
-                .off("selectionchange")
-                .autocomplete("destroy");
+            //$("#post_tag_string")
+            //    .removeAttr("data-autocomplete")
+            //    .off("selectionchange")
+            //    .autocomplete("destroy");
         } catch {
             /* May throw since autocomplete may not be initialized yet, just ignore */
         }
 
-        $("#post_tag_string").data("uiAutocomplete", { close: () => {}, option: () => {} });
+        //$("#post_tag_string").data("uiAutocomplete", { close: () => {}, option: () => {} });
 
         // Some UI tweaks for coherency
         $("label[for='post_tag_string']").attr("for", "awoo-tag-box");

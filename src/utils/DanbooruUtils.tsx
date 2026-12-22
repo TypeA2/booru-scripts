@@ -99,11 +99,9 @@ export function make_dialog(title: string, body: HTMLElement): Danbooru.Dialog {
         <div class="dialog-resize-handle"></div>
     </dialog>);
 
+    $(dialog).on("close", _ => {
+        dialog.remove();
+    });
+
     return new Danbooru.Dialog(dialog);
 }
-
-Danbooru.Dialog.prototype.close = function() {
-    Danbooru.Dialog.close(this.dialog);
-
-    this.dialog.remove();
-};
