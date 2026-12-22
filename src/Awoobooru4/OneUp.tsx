@@ -34,7 +34,7 @@ const DO_NOT_COPY_LIST = [
 
 export default class OneUpFeature extends Feature {
     static {
-        this.register("OneUp", this);
+        this.register("OneUp", this, "Automatic tag copying when 1upping");
     }
 
     private copy_tags(data: { post: HTMLElement, mode: "parent" | "another_child" | "child" }, e: MouseEvent): void {

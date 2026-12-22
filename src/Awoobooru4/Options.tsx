@@ -1,6 +1,7 @@
 import Feature from "./Feature";
 import Logger from "../utils/Logger";
 import { mount } from "../utils/awoo-jsx";
+import { make_dialog } from "../utils/DanbooruUtils";
 
 interface Option {
     key: string;
@@ -39,29 +40,6 @@ interface TableOption extends Option {
     defval: TableValue[];
 }
 
-type OptionSchema = (EnableOption | TableOption)[];
-
-const DEFAULT_OPTIONS: OptionSchema = [
-    {
-        key: "oneup.enabled",
-        caption: "Easy 1up",
-        type: "enable",
-        defval: true,
-    },
-    {
-        key: "tag_checker.enabled",
-        caption: "Tag checker",
-        type: "enable",
-        defval: true
-    },
-    {
-        key: "tag_checker.autocorrect.enabled",
-        caption: "Autocorrect",
-        type: "enable",
-        defval: true,
-    }
-];
-
 const logger = new Logger("Options");
 
 interface FeatureRegistry {
@@ -87,10 +65,10 @@ export default class Options {
                 this._menu = mount(this._make_menu());
             }
 
-            Danbooru.Utility.dialog("Awoobooru settings", this._menu);
+            make_dialog("Awoobooru settings", this._menu).open();
         });
 
-        //$(options_button).insertBefore("#nav-more");
+        // $(options_button).insertBefore("#nav-more");
     }
 
     private static get_value<T>(key: string): T {
@@ -170,14 +148,15 @@ export default class Options {
         tabs.appendChild(this._make_tab("General", 0, "active-tab"));
 
         const panels = mount(<div class="tab-panels"></div>);
-        panels.appendChild(this._make_panel(0, "active-tab"));
+        panels.appendChild(this._make_general_panel());
 
+        // All registered features, not just active ones
         Object.values(this.features).forEach((r, i) => {
             tabs.appendChild(this._make_tab(r.feature.name, i + 1));
             panels.appendChild(this._make_panel(i + 1));
         });
 
-        const panel = mount(<div class="tab-panel-component horizontal-tab-panel" x-data="{ active: 0 }">
+        const panel = mount(<div id="awoo-settings" class="tab-panel-component horizontal-tab-panel" x-data="{ active: 0 }">
             {tabs}
             {panels}
         </div>);
@@ -195,10 +174,40 @@ export default class Options {
     }
 
     private static _make_panel(idx: number, class_list: string = ""): HTMLElement {
-        const res = mount(<div class={`tab-panel ${class_list}`}>{idx.toString()}</div>);
+        const res = mount(<div class={`tab-panel ${class_list}`}></div>);
 
         res.setAttribute("x-bind:class", `{ 'active-tab': active === ${idx} }`);
 
         return res;
+    }
+
+    private static _make_general_panel(): HTMLElement {
+        const panel = this._make_panel(0, "active-tab");
+
+        const form = mount(<form class="simple_form"></form>);
+
+        Object.values(this.features).forEach((r, i) => {
+            const name = r.feature.name;
+            form.appendChild(
+                this._make_toggle(
+                    name.endsWith("Feature") ? name.substring(0, name.length - 7) : name,
+                    r.feature.hint
+                )
+            );
+        });
+
+        panel.appendChild(form);
+
+        return panel;
+    }
+
+    private static _make_toggle(caption: string, hint: string): HTMLElement {
+        return mount(
+            <div class="input stacked-input boolean">
+                <label class="boolean">{caption}</label>
+                <input class="toggle-switch boolean" type="checkbox" />
+                <span class="hint fineprint">{hint}</span>
+            </div>
+        );
     }
 }

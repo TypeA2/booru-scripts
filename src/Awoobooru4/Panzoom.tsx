@@ -16,7 +16,7 @@ const logger = new Logger("Panzoom");
 
 export default class PanzoomFeature extends Feature {
     static {
-        this.register("Panzoom", this);
+        this.register("Panzoom", this, "Pan & zoom on media assets");
     }
 
     private _component!: JQuery<HTMLDivElement>;

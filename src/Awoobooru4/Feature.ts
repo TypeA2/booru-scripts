@@ -12,10 +12,16 @@ export default abstract class Feature {
         return this.class_name;
     }
 
-    protected static class_name: string;
+    public static get hint(): string {
+        return this.usage_hint;
+    }
 
-    protected static register(name: string, type: typeof Feature) {
+    protected static class_name: string;
+    protected static usage_hint: string;
+
+    protected static register(name: string, type: typeof Feature, usage_hint: string = "") {
         type.class_name = name;
+        type.usage_hint = usage_hint;
 
         Options.register_feature(this);
     }

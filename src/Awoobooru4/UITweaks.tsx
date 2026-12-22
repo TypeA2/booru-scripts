@@ -17,7 +17,7 @@ interface PostVersion {
 
 export default class UITweaks extends Feature {
     static {
-        this.register("UITweaks", this);
+        this.register("UITweaksFeature", this, "Various UI tweaks");
     }
 
     private _feedback_direct_link(): void {

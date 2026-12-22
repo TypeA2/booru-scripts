@@ -25,14 +25,16 @@ const logger = new Logger("Awoobooru4");
 
 const features = feature_mapping[PageManager.current_page()];
 
-if (features.length === 0) {
+if (!features || features.length === 0) {
     logger.info(`No features for ${Page[PageManager.current_page()]}`);
 } else {
     logger.info(`Initializing ${Page[PageManager.current_page()]} with ${features.length} feature${features.length === 1 ? "" : "s"}:`,
         features.map(f => f.name).join(", "));
 }
 
-if (features.length > 0) {
+if (features?.length > 0) {
     Options.enable(features);
-    GM_addStyle(globalCss);
 }
+
+// Always had this for the options menu
+GM_addStyle(globalCss);

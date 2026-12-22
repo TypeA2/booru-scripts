@@ -3,7 +3,7 @@
 // @namespace   https://github.com/TypeA2/booru-scripts
 // @match       *://*.donmai.us/*
 // @match       *://cos.lycore.co/*
-// @version     4.2.5
+// @version     4.2.6
 // @author      TypeA2
 // @description Various utilities to make life easier
 // @require     https://cdn.jsdelivr.net/npm/@violentmonkey/dom@2
@@ -18,7 +18,7 @@
 // @grant       GM_setValue
 // ==/UserScript==
 
-(function(){'use strict';var css_248z$2 = "#awoo-tag-box{width:100%}[data-autocomplete-is-deprecated=true]>div>a{color:var(--low-post-count-color)!important;text-decoration:line-through}#awoo-tag-list{max-width:100%}#awoo-tag-list>ul{margin-top:0}#awoo-tag-list svg.icon{fill:var(--link-color)}#awoo-tag-box>:has(>div.card>ul):not(:has(ul>li)){display:none}.awoo-tag{margin:1px}.awoo-tag a{fill:var(--link-color)}#awoo-error-list .awoo-tag-error{padding:.2em}#awoo-error-list .awoo-tag-error:not(:last-child){border-bottom:1px solid var(--form-input-border-color)}#awoo-error-list,#awoo-tag-list>ul>li.awoo-tag-error,#awoo-tag-list>ul>li[data-is-deprecated=true],#awoo-tag-list>ul[data-tag-type=unknown] li[data-status=checked]{background-color:var(--notice-error-background)!important}#awoo-copy-controls{display:block}#awoo-override-check-container{margin-bottom:0!important;margin-left:.5em}#awoo-commentary-dummy{display:none}";class Logger {
+(function(){'use strict';var css_248z$2 = "#awoo-tag-box{width:100%}[data-autocomplete-is-deprecated=true]>div>a{color:var(--low-post-count-color)!important;text-decoration:line-through}#awoo-tag-list{max-width:100%}#awoo-tag-list>ul{margin-top:0}#awoo-tag-list svg.icon{fill:var(--link-color)}#awoo-tag-box>:has(>div.card>ul):not(:has(ul>li)){display:none}.awoo-tag{margin:1px}.awoo-tag a{fill:var(--link-color)}#awoo-error-list .awoo-tag-error{padding:.2em}#awoo-error-list .awoo-tag-error:not(:last-child){border-bottom:1px solid var(--form-input-border-color)}#awoo-error-list,#awoo-tag-list>ul>li.awoo-tag-error,#awoo-tag-list>ul>li[data-is-deprecated=true],#awoo-tag-list>ul[data-tag-type=unknown] li[data-status=checked]{background-color:var(--notice-error-background)!important}#awoo-copy-controls{display:block}#awoo-override-check-container{margin-bottom:0!important;margin-left:.5em}#awoo-commentary-dummy{display:none}#awoo-settings div.input{margin-bottom:1em}#awoo-settings div.input .hint{display:inline-block;padding-left:1em}";class Logger {
   log(func, ...args) {
     func.apply(null, [`[${this.instance_name}]`, ...args]);
   }
@@ -85,7 +85,65 @@ _PageManager = PageManager;
     }
   }
   return VM.mountDom(vnode);
-}var _Options;
+}mount(VM.h("svg", {
+  class: "icon svg-icon animate-spin",
+  viewBox: "0 0 512 512"
+}, VM.h("path", {
+  fill: "currentColor",
+  d: "M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"
+})));
+mount(VM.h("svg", {
+  class: "icon svg-icon",
+  viewBox: "0 0 512 512"
+}, VM.h("path", {
+  fill: "currentColor",
+  xmlns: "http://www.w3.org/2000/svg",
+  d: "M495.9 166.6c3.2 8.7 .5 18.4-6.4 24.6l-43.3 39.4c1.1 8.3 1.7 16.8 1.7 25.4s-.6 17.1-1.7 25.4l43.3 39.4c6.9 6.2 9.6 15.9 6.4 24.6c-4.4 11.9-9.7 23.3-15.8 34.3l-4.7 8.1c-6.6 11-14 21.4-22.1 31.2c-5.9 7.2-15.7 9.6-24.5 6.8l-55.7-17.7c-13.4 10.3-28.2 18.9-44 25.4l-12.5 57.1c-2 9.1-9 16.3-18.2 17.8c-13.8 2.3-28 3.5-42.5 3.5s-28.7-1.2-42.5-3.5c-9.2-1.5-16.2-8.7-18.2-17.8l-12.5-57.1c-15.8-6.5-30.6-15.1-44-25.4L83.1 425.9c-8.8 2.8-18.6 .3-24.5-6.8c-8.1-9.8-15.5-20.2-22.1-31.2l-4.7-8.1c-6.1-11-11.4-22.4-15.8-34.3c-3.2-8.7-.5-18.4 6.4-24.6l43.3-39.4C64.6 273.1 64 264.6 64 256s.6-17.1 1.7-25.4L22.4 191.2c-6.9-6.2-9.6-15.9-6.4-24.6c4.4-11.9 9.7-23.3 15.8-34.3l4.7-8.1c6.6-11 14-21.4 22.1-31.2c5.9-7.2 15.7-9.6 24.5-6.8l55.7 17.7c13.4-10.3 28.2-18.9 44-25.4l12.5-57.1c2-9.1 9-16.3 18.2-17.8C227.3 1.2 241.5 0 256 0s28.7 1.2 42.5 3.5c9.2 1.5 16.2 8.7 18.2 17.8l12.5 57.1c15.8 6.5 30.6 15.1 44 25.4l55.7-17.7c8.8-2.8 18.6-.3 24.5 6.8c8.1 9.8 15.5 20.2 22.1 31.2l4.7 8.1c6.1 11 11.4 22.4 15.8 34.3zM256 336a80 80 0 1 0 0-160 80 80 0 1 0 0 160z"
+})));
+const CLOSE = mount(VM.h("svg", {
+  class: "icon svg-icon",
+  viewBox: "0 0 320 512"
+}, VM.h("path", {
+  fill: "currentColor",
+  xmlns: "http://www.w3.org/2000/svg",
+  d: "M310.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L160 210.7 54.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L114.7 256 9.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L160 301.3 265.4 406.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L205.3 256 310.6 150.6z"
+})));
+const EDIT = mount(VM.h("svg", {
+  xmlns: "http://www.w3.org/2000/svg",
+  viewBox: "0 0 512 512",
+  class: "icon svg-icon"
+}, VM.h("path", {
+  d: "M441 58.9L453.1 71c9.4 9.4 9.4 24.6 0 33.9L424 134.1 377.9 88 407 58.9c9.4-9.4 24.6-9.4 33.9 0zM209.8 256.2L344 121.9 390.1 168 255.8 302.2c-2.9 2.9-6.5 5-10.4 6.1l-58.5 16.7 16.7-58.5c1.1-3.9 3.2-7.5 6.1-10.4zM373.1 25L175.8 222.2c-8.7 8.7-15 19.4-18.3 31.1l-28.6 100c-2.4 8.4-.1 17.4 6.1 23.6s15.2 8.5 23.6 6.1l100-28.6c11.8-3.4 22.5-9.7 31.1-18.3L487 138.9c28.1-28.1 28.1-73.7 0-101.8L474.9 25C446.8-3.1 401.2-3.1 373.1 25zM88 64C39.4 64 0 103.4 0 152L0 424c0 48.6 39.4 88 88 88l272 0c48.6 0 88-39.4 88-88l0-112c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 112c0 22.1-17.9 40-40 40L88 464c-22.1 0-40-17.9-40-40l0-272c0-22.1 17.9-40 40-40l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L88 64z"
+})));
+const DELETE = mount(VM.h("svg", {
+  xmlns: "http://www.w3.org/2000/svg",
+  viewBox: "0 0 384 512",
+  class: "icon svg-icon"
+}, VM.h("path", {
+  d: "M342.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192 210.7 86.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L146.7 256 41.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3 297.4 406.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.3 256 342.6 150.6z"
+})));// Because it's hidden and this is easier
+
+function make_dialog(title, body) {
+  const dialog = mount(VM.h("dialog", {
+    class: "dialog-component flex-col p-0 rounded shadow-lg"
+  }, VM.h("div", {
+    class: "dialog-titlebar flex items-center justify-between gap-1 font-bold"
+  }, VM.h("span", {
+    class: "dialog-title truncate leading-normal"
+  }, title), VM.h("button", {
+    type: "button",
+    class: "dialog-close-button flex flex-none items-center"
+  }, $(CLOSE).clone().addClass("h-4 close-icon").get())), VM.h("div", {
+    class: "dialog-content flex-auto thin-scrollbar overflow-auto px-3 py-2"
+  }, body), VM.h("div", {
+    class: "dialog-resize-handle"
+  })));
+  return new Danbooru.Dialog(dialog);
+}
+Danbooru.Dialog.prototype.close = function () {
+  Danbooru.Dialog.close(this.dialog);
+  this.dialog.remove();
+};var _Options;
 const logger$6 = new Logger("Options");
 class Options {
   static get_value(key) {
@@ -160,12 +218,15 @@ class Options {
     const panels = mount(VM.h("div", {
       class: "tab-panels"
     }));
-    panels.appendChild(this._make_panel(0, "active-tab"));
+    panels.appendChild(this._make_general_panel());
+
+    // All registered features, not just active ones
     Object.values(this.features).forEach((r, i) => {
       tabs.appendChild(this._make_tab(r.feature.name, i + 1));
       panels.appendChild(this._make_panel(i + 1));
     });
     const panel = mount(VM.h("div", {
+      id: "awoo-settings",
       class: "tab-panel-component horizontal-tab-panel",
       "x-data": "{ active: 0 }"
     }, tabs, panels));
@@ -183,9 +244,33 @@ class Options {
   static _make_panel(idx, class_list = "") {
     const res = mount(VM.h("div", {
       class: `tab-panel ${class_list}`
-    }, idx.toString()));
+    }));
     res.setAttribute("x-bind:class", `{ 'active-tab': active === ${idx} }`);
     return res;
+  }
+  static _make_general_panel() {
+    const panel = this._make_panel(0, "active-tab");
+    const form = mount(VM.h("form", {
+      class: "simple_form"
+    }));
+    Object.values(this.features).forEach((r, i) => {
+      const name = r.feature.name;
+      form.appendChild(this._make_toggle(name.endsWith("Feature") ? name.substring(0, name.length - 7) : name, r.feature.hint));
+    });
+    panel.appendChild(form);
+    return panel;
+  }
+  static _make_toggle(caption, hint) {
+    return mount(VM.h("div", {
+      class: "input stacked-input boolean"
+    }, VM.h("label", {
+      class: "boolean"
+    }, caption), VM.h("input", {
+      class: "toggle-switch boolean",
+      type: "checkbox"
+    }), VM.h("span", {
+      class: "hint fineprint"
+    }, hint)));
   }
 }
 _Options = Options;
@@ -205,10 +290,10 @@ Options._menu = null;
     if (!_Options._menu) {
       _Options._menu = mount(_Options._make_menu());
     }
-    Danbooru.Utility.dialog("Awoobooru settings", _Options._menu);
+    make_dialog("Awoobooru settings", _Options._menu).open();
   });
 
-  //$(options_button).insertBefore("#nav-more");
+  // $(options_button).insertBefore("#nav-more");
 })();class Feature {
   get name() {
     return Feature.class_name;
@@ -216,8 +301,12 @@ Options._menu = null;
   static get name() {
     return this.class_name;
   }
-  static register(name, type) {
+  static get hint() {
+    return this.usage_hint;
+  }
+  static register(name, type, usage_hint = "") {
     type.class_name = name;
+    type.usage_hint = usage_hint;
     Options.register_feature(this);
   }
 }/* https://github.com/danbooru/danbooru/blob/a9593dda98db89576278defc06eb20650faa784d/app/logical/tag_category.rb#L16 */
@@ -705,35 +794,7 @@ class Autocorrect {
     return this._list.children.length;
   }
 }
-customElements.define("btb-error-list", ErrorList);mount(VM.h("svg", {
-  class: "icon svg-icon animate-spin",
-  viewBox: "0 0 512 512"
-}, VM.h("path", {
-  fill: "currentColor",
-  d: "M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"
-})));
-mount(VM.h("svg", {
-  class: "icon svg-icon",
-  viewBox: "0 0 512 512"
-}, VM.h("path", {
-  fill: "currentColor",
-  xmlns: "http://www.w3.org/2000/svg",
-  d: "M495.9 166.6c3.2 8.7 .5 18.4-6.4 24.6l-43.3 39.4c1.1 8.3 1.7 16.8 1.7 25.4s-.6 17.1-1.7 25.4l43.3 39.4c6.9 6.2 9.6 15.9 6.4 24.6c-4.4 11.9-9.7 23.3-15.8 34.3l-4.7 8.1c-6.6 11-14 21.4-22.1 31.2c-5.9 7.2-15.7 9.6-24.5 6.8l-55.7-17.7c-13.4 10.3-28.2 18.9-44 25.4l-12.5 57.1c-2 9.1-9 16.3-18.2 17.8c-13.8 2.3-28 3.5-42.5 3.5s-28.7-1.2-42.5-3.5c-9.2-1.5-16.2-8.7-18.2-17.8l-12.5-57.1c-15.8-6.5-30.6-15.1-44-25.4L83.1 425.9c-8.8 2.8-18.6 .3-24.5-6.8c-8.1-9.8-15.5-20.2-22.1-31.2l-4.7-8.1c-6.1-11-11.4-22.4-15.8-34.3c-3.2-8.7-.5-18.4 6.4-24.6l43.3-39.4C64.6 273.1 64 264.6 64 256s.6-17.1 1.7-25.4L22.4 191.2c-6.9-6.2-9.6-15.9-6.4-24.6c4.4-11.9 9.7-23.3 15.8-34.3l4.7-8.1c6.6-11 14-21.4 22.1-31.2c5.9-7.2 15.7-9.6 24.5-6.8l55.7 17.7c13.4-10.3 28.2-18.9 44-25.4l12.5-57.1c2-9.1 9-16.3 18.2-17.8C227.3 1.2 241.5 0 256 0s28.7 1.2 42.5 3.5c9.2 1.5 16.2 8.7 18.2 17.8l12.5 57.1c15.8 6.5 30.6 15.1 44 25.4l55.7-17.7c8.8-2.8 18.6-.3 24.5 6.8c8.1 9.8 15.5 20.2 22.1 31.2l4.7 8.1c6.1 11 11.4 22.4 15.8 34.3zM256 336a80 80 0 1 0 0-160 80 80 0 1 0 0 160z"
-})));
-const EDIT = mount(VM.h("svg", {
-  xmlns: "http://www.w3.org/2000/svg",
-  viewBox: "0 0 512 512",
-  class: "icon svg-icon"
-}, VM.h("path", {
-  d: "M441 58.9L453.1 71c9.4 9.4 9.4 24.6 0 33.9L424 134.1 377.9 88 407 58.9c9.4-9.4 24.6-9.4 33.9 0zM209.8 256.2L344 121.9 390.1 168 255.8 302.2c-2.9 2.9-6.5 5-10.4 6.1l-58.5 16.7 16.7-58.5c1.1-3.9 3.2-7.5 6.1-10.4zM373.1 25L175.8 222.2c-8.7 8.7-15 19.4-18.3 31.1l-28.6 100c-2.4 8.4-.1 17.4 6.1 23.6s15.2 8.5 23.6 6.1l100-28.6c11.8-3.4 22.5-9.7 31.1-18.3L487 138.9c28.1-28.1 28.1-73.7 0-101.8L474.9 25C446.8-3.1 401.2-3.1 373.1 25zM88 64C39.4 64 0 103.4 0 152L0 424c0 48.6 39.4 88 88 88l272 0c48.6 0 88-39.4 88-88l0-112c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 112c0 22.1-17.9 40-40 40L88 464c-22.1 0-40-17.9-40-40l0-272c0-22.1 17.9-40 40-40l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L88 64z"
-})));
-const DELETE = mount(VM.h("svg", {
-  xmlns: "http://www.w3.org/2000/svg",
-  viewBox: "0 0 384 512",
-  class: "icon svg-icon"
-}, VM.h("path", {
-  d: "M342.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192 210.7 86.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L146.7 256 41.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3 297.4 406.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.3 256 342.6 150.6z"
-})));const logger$5 = new Logger("TagList");
+customElements.define("btb-error-list", ErrorList);const logger$5 = new Logger("TagList");
 const RESOLVE_DELAY = 500;
 class TagList extends HTMLElement {
   constructor(btb) {
@@ -1114,7 +1175,8 @@ class BetterTagBox extends HTMLElement {
       /* May throw since autocomplete may not be initialized yet, just ignore */
     }
     $("#post_tag_string").data("uiAutocomplete", {
-      close: () => {}
+      close: () => {},
+      option: () => {}
     });
 
     // Some UI tweaks for coherency
@@ -1589,7 +1651,7 @@ class BetterTagBoxFeature extends Feature {
   }
 }
 _BetterTagBoxFeature = BetterTagBoxFeature;
-_BetterTagBoxFeature.register("BetterTagBox", _BetterTagBoxFeature);function notice(msg) {
+_BetterTagBoxFeature.register("BetterTagBox", _BetterTagBoxFeature, "Tag box overhaul with tag checking");function notice(msg) {
   Danbooru.notice($("<span>").append(msg).html());
 }var _OneUpFeature;
 const logger$3 = new Logger("OneUp");
@@ -1709,7 +1771,7 @@ class OneUpFeature extends Feature {
   }
 }
 _OneUpFeature = OneUpFeature;
-_OneUpFeature.register("OneUp", _OneUpFeature);var css_248z$1 = ".media-asset-component{--maybe-max-height:calc(100vh - max(1rem, var(--header-visible-height)));--height:calc(max(var(--min-asset-height), var(--maybe-max-height)));max-height:var(--height)!important;min-height:var(--height)!important;overflow:hidden!important;position:sticky!important}.media-asset-component .media-asset-container{height:100%!important;width:100%!important}.media-asset-component .media-asset-zoom-level{cursor:pointer;pointer-events:all;z-index:1}.media-asset-component .media-asset-image{cursor:default;max-height:100%!important;max-width:100%!important}.media-asset-component .media-asset-panzoom{align-items:center;display:flex;flex:1;height:100%;justify-content:center;width:100%}.upload-image-container{overflow-x:hidden}";var _PanzoomFeature;
+_OneUpFeature.register("OneUp", _OneUpFeature, "Automatic tag copying when 1upping");var css_248z$1 = ".media-asset-component{--maybe-max-height:calc(100vh - max(1rem, var(--header-visible-height)));--height:calc(max(var(--min-asset-height), var(--maybe-max-height)));max-height:var(--height)!important;min-height:var(--height)!important;overflow:hidden!important;position:sticky!important}.media-asset-component .media-asset-container{height:100%!important;width:100%!important}.media-asset-component .media-asset-zoom-level{cursor:pointer;pointer-events:all;z-index:1}.media-asset-component .media-asset-image{cursor:default;max-height:100%!important;max-width:100%!important}.media-asset-component .media-asset-panzoom{align-items:center;display:flex;flex:1;height:100%;justify-content:center;width:100%}.upload-image-container{overflow-x:hidden}";var _PanzoomFeature;
 
 /**
  * Based on hdk5's panzoom:
@@ -1763,7 +1825,7 @@ class PanzoomFeature extends Feature {
   }
 }
 _PanzoomFeature = PanzoomFeature;
-_PanzoomFeature.register("Panzoom", _PanzoomFeature);var css_248z = ".awoo-recently-added{background:var(--wiki-page-versions-diff-ins-background)}";var _UITweaks;
+_PanzoomFeature.register("Panzoom", _PanzoomFeature, "Pan & zoom on media assets");var css_248z = ".awoo-recently-added{background:var(--wiki-page-versions-diff-ins-background)}";var _UITweaks;
 const logger$1 = new Logger("UITweaks");
 class UITweaks extends Feature {
   _feedback_direct_link() {
@@ -1869,7 +1931,7 @@ class UITweaks extends Feature {
   }
 }
 _UITweaks = UITweaks;
-_UITweaks.register("UITweaks", _UITweaks);const feature_mapping = {
+_UITweaks.register("UITweaksFeature", _UITweaks, "Various UI tweaks");const feature_mapping = {
   [Page.UploadSingle]: [BetterTagBoxFeature, OneUpFeature, PanzoomFeature],
   [Page.UploadMultiple]: [],
   [Page.ViewPost]: [BetterTagBoxFeature, UITweaks],
@@ -1880,12 +1942,14 @@ _UITweaks.register("UITweaks", _UITweaks);const feature_mapping = {
 };
 const logger = new Logger("Awoobooru4");
 const features = feature_mapping[PageManager.current_page()];
-if (features.length === 0) {
+if (!features || features.length === 0) {
   logger.info(`No features for ${Page[PageManager.current_page()]}`);
 } else {
   logger.info(`Initializing ${Page[PageManager.current_page()]} with ${features.length} feature${features.length === 1 ? "" : "s"}:`, features.map(f => f.name).join(", "));
 }
-if (features.length > 0) {
+if ((features == null ? void 0 : features.length) > 0) {
   Options.enable(features);
-  GM_addStyle(css_248z$2);
-}})();
+}
+
+// Always had this for the options menu
+GM_addStyle(css_248z$2);})();

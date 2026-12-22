@@ -136,6 +136,7 @@ export class BetterTagBox extends HTMLElement {
 
         // Disable old autocomplete
         try {
+            
             $("#post_tag_string")
                 .removeAttr("data-autocomplete")
                 .off("selectionchange")
@@ -144,7 +145,7 @@ export class BetterTagBox extends HTMLElement {
             /* May throw since autocomplete may not be initialized yet, just ignore */
         }
 
-        $("#post_tag_string").data("uiAutocomplete", { close: () => {} });
+        $("#post_tag_string").data("uiAutocomplete", { close: () => {}, option: () => {} });
 
         // Some UI tweaks for coherency
         $("label[for='post_tag_string']").attr("for", "awoo-tag-box");
@@ -710,7 +711,7 @@ customElements.define("better-tag-box", BetterTagBox);
 
 export default class BetterTagBoxFeature extends Feature {
     static {
-        this.register("BetterTagBox", this);
+        this.register("BetterTagBox", this, "Tag box overhaul with tag checking");
     }
 
     public enable() {

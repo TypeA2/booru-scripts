@@ -59,3 +59,12 @@
 #awoo-commentary-dummy {
     display: none;
 }
+
+#awoo-settings div.input {
+    margin-bottom: 1em;
+
+    .hint {
+        display: inline-block;
+        padding-left: 1em;
+    }
+}
